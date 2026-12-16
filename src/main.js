@@ -224,7 +224,7 @@ setInterval(tick, 10000);
 
 /* ---------- início ---------- */
 (async () => {
-  scene($('scene'), AG, '/logo.jpg', select);
+  scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', select);
   homeArt(); tick();
   if (DEMO) {
     $('demoActs').hidden = false;
