@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santa Mind</title>
+<link rel="icon" href="/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<section id="home" aria-label="Página inicial">
+  <div class="hero">
+    <div>
+      <img class="hlogo" src="/logo.jpg" alt="Santa Mind">
+      <p class="endorse">Santa Mind | Hotel Santa Bárbara</p>
+      <h1>Seus agentes já chegaram ao escritório.</h1>
+      <p class="lead">Uma central de inteligência artificial que organiza emails, redes, grupos, Day Use, reservas e documentos. A equipe revisa e decide.</p>
+      <form class="login" id="login">
+        <h2>Acesse o hub</h2>
+        <p>Entre com a conta autorizada do hotel.</p>
+        <label>Email<input id="lemail" type="email" autocomplete="username" placeholder="nome@hotelsantabarbara.com.br"></label>
+        <label>Senha<input id="lpass" type="password" autocomplete="current-password" placeholder="••••••••"></label>
+        <button class="btn pri" type="submit">Entrar</button>
+        <p class="lerr" id="lerr" role="alert" hidden></p>
+        <div class="row"><span id="lhint">Contas são criadas pelo administrador do hub.</span></div>
+      </form>
+    </div>
+    <div class="hart"><svg id="homeArt" viewBox="0 0 760 630" role="img" aria-label="Os seis agentes da Santa Mind acenando em frente à capela do hotel"></svg></div>
+  </div>
+  <div class="agents-strip" id="strip"></div>
+  <div class="foot"><span>Santa Mind | Hotel Santa Bárbara · Uso interno</span><span>A Santa Mind recomenda e organiza. A equipe mantém a decisão final.</span></div>
+</section>
+<div id="app" hidden>
+<header>
+  <img src="/logo.jpg" alt="Santa Mind">
+  <div class="hstat" aria-live="polite">
+    <span class="who-am-i" id="me"></span>
+    <button class="btn" id="logout" type="button">Sair</button>
+    <span class="pill pw"><span class="dot"></span><span id="nWork">0 trabalhando</span></span>
+    <span class="pill pp"><span class="dot"></span><span id="nPlay">0 em pausa</span></span>
+  </div>
+</header>
+<main>
+  <section class="card office" aria-label="Escritório dos agentes">
+    <div class="otop">
+      <div><h2>Escritório</h2><p>Agentes com tarefa vão para a mesa. Livres, vão jogar.</p></div>
+      <div class="acts" id="demoActs" hidden>
+        <button class="btn pri" id="allWork" type="button">Distribuir tarefas</button>
+        <button class="btn" id="allPlay" type="button">Pausa geral</button>
+      </div>
+    </div>
+    <svg id="scene" viewBox="0 0 1280 720" role="img" aria-label="Escritório com mesas à esquerda e área de jogos à direita"></svg>
+    <div class="roster" id="roster"></div>
+    <div class="feed">
+      <h3>Em andamento</h3>
+      <ul id="feed"></ul>
+    </div>
+  </section>
+  <aside class="card chat" aria-label="Chat">
+    <div class="chead" id="chead"></div>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="sugs" id="sugs"></div>
+    <form id="f"><input id="q" autocomplete="off" placeholder="Escreva para a Santa Mind…" aria-label="Mensagem"><button class="btn pri" type="submit" aria-label="Enviar">➤</button></form>
+    <p class="note" id="note">As respostas são sugestões da IA. A equipe revisa antes de agir.</p>
+  </aside>
+</main>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

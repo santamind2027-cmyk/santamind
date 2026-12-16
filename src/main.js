@@ -1,0 +1,237 @@
+// Santa Mind: tela inicial, escritório animado e chat com os agentes.
+import { AGENTS as AG, HUB, DEMO_ROUTE } from './agents.js';
+import { head, body } from './chars.js';
+import { scene } from './scene.js';
+import * as api from './api.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const DEMO = !api.configured;
+const STALE_MS = 3 * 60 * 1000; // "trabalhando" sem atualização há 3 min volta a ser "jogando"
+
+const st = { sel: 'hub', chats: {}, loaded: {}, agents: {}, sending: false, user: null };
+AG.forEach((a, i) => { st.agents[a.id] = { state: DEMO && i % 2 ? 'work' : 'play', task: '', talk: false }; });
+
+/* ---------- personagens no escritório ---------- */
+const pos = (a) => (st.agents[a.id].state === 'work' ? a.desk : [a.play.x, a.play.y]);
+function place(a, anim) {
+  const g = $('p-' + a.id), [x, y] = pos(a);
+  if (anim) { g.setAttribute('class', 'who walking'); clearTimeout(g._t); g._t = setTimeout(() => finish(a), 1800); }
+  else finish(a);
+  g.style.transform = `translate(${x}px,${y}px)`;
+}
+function finish(a) {
+  const g = $('p-' + a.id), s = st.agents[a.id], c = ['who'];
+  if (s.state === 'work') c.push('at-desk'); else { c.push('at-' + a.play.at); if (a.play.at !== 'pong') c.push('back'); }
+  if (s.talk) c.push('talk');
+  g.setAttribute('class', c.join(' '));
+  g.querySelector('.btxt').textContent = s.state === 'work' ? (s.task || 'Trabalhando…').slice(0, 30) : 'Livre';
+  const gl = $('g-' + a.id); if (gl) gl.style.opacity = s.state === 'work' ? 1 : 0.15;
+  $('pong').classList.toggle('on', AG.filter((b) => b.play.at === 'pong').every((b) => st.agents[b.id].state === 'play'));
+}
+function setState(id, state, task = '') {
+  const a = AG.find((x) => x.id === id), s = st.agents[id];
+  if (!a) return;
+  const moved = s.state !== state;
+  s.state = state; s.task = task || '';
+  if (state === 'work' && moved) s.since = Date.now();
+  s.talk = state === 'work';
+  if (moved) place(a, true); else finish(a);
+  render();
+}
+
+/* ---------- interface ---------- */
+function avatar(a, size) {
+  return `<span class="av" style="background:${a.shirt};width:${size}px;height:${size}px"><svg viewBox="-30 -34 60 60" width="${size}" height="${size}"><path d="M-26 30 Q-26 14 -10 12 L10 12 Q26 14 26 30Z" fill="${a.shirt}" stroke="#00142F" stroke-opacity=".25"/><rect x="-5" y="8" width="10" height="8" fill="${a.skin}"/>${head(a, false)}</svg></span>`;
+}
+const hubAv = `<span class="av" style="background:#00142F;border:2px solid #BEE123;width:42px;height:42px"><svg viewBox="0 0 40 40" width="28" height="28"><path d="M8 26a14 14 0 1 1 22-14" stroke="#BEE123" stroke-width="2.5" fill="none"/><circle cx="30" cy="12" r="3" fill="none" stroke="#BEE123" stroke-width="2"/><circle cx="8" cy="26" r="3" fill="none" stroke="#F08416" stroke-width="2"/><path d="M20 10l6 7h-3v9h-6v-9h-3z" fill="#fff"/></svg></span>`;
+const stText = (s) => (s === 'work' ? 'Trabalhando' : 'Jogando');
+const agentName = (id) => (id === 'hub' ? HUB.name : AG.find((a) => a.id === id)?.name || id);
+
+function render() {
+  const w = AG.filter((a) => st.agents[a.id].state === 'work');
+  $('nWork').textContent = `${w.length} trabalhando`;
+  $('nPlay').textContent = `${AG.length - w.length} em pausa`;
+  $('roster').innerHTML = AG.map((a) => {
+    const s = st.agents[a.id].state;
+    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}">${avatar(a, 34)}<span><b>${a.name}</b><small class="st-${s}">● ${stText(s)}</small></span></button>`;
+  }).join('');
+  $('feed').innerHTML = w.length
+    ? w.map((a) => `<li><span>${a.name}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`).join('')
+    : '<li class="empty">Nenhuma tarefa em andamento. Os agentes estão em pausa.</li>';
+  const cur = st.sel === 'hub' ? HUB : AG.find((a) => a.id === st.sel);
+  const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
+  $('chead').innerHTML = `${st.sel === 'hub' ? hubAv : avatar(cur, 42)}<div><h3>${cur.name}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${cur.role}</small></div>`;
+  $('tabs').innerHTML = [HUB, ...AG].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${a.name}</button>`).join('');
+  $('sugs').innerHTML = cur.sugs.map((t) => `<button type="button">${esc(t)}</button>`).join('');
+  $('q').placeholder = `Escreva para ${cur.name}…`;
+  drawMsgs();
+}
+
+function greeting(id) {
+  const h = new Date().getHours();
+  const hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  return id === 'hub'
+    ? `${hi}! Sou a Santa Mind. Diga o que precisa e eu encaminho para o agente certo.`
+    : `${hi}! Aqui é o agente ${agentName(id)}. Em que posso ajudar?`;
+}
+const chat = (id) => st.chats[id] || (st.chats[id] = []);
+
+function drawMsgs() {
+  const m = [{ r: 'bot', t: greeting(st.sel) }, ...chat(st.sel)];
+  $('msgs').innerHTML = m.map((x) => {
+    if (x.r === 'typing') return '<div class="m bot"><span class="typing"><i></i><i></i><i></i></span></div>';
+    const from = st.sel === 'hub' && x.r === 'bot' && x.from && x.from !== 'hub' ? `<span class="from">${esc(agentName(x.from))}</span>` : '';
+    return `<div class="m ${x.r}">${from}${x.r === 'bot' ? fmt(x.t) : esc(x.t)}</div>`;
+  }).join('');
+  $('msgs').scrollTop = 1e9;
+}
+
+async function select(id) {
+  st.sel = id; render();
+  if (!DEMO && !st.loaded[id]) {
+    st.loaded[id] = true;
+    try {
+      const rows = await api.loadHistory(id);
+      st.chats[id] = rows.map((r) => ({ r: r.role === 'user' ? 'me' : 'bot', t: r.content, from: r.agent_id }));
+      if (st.sel === id) drawMsgs();
+    } catch (e) { st.loaded[id] = false; }
+  }
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text || st.sending) return;
+  const id = st.sel, m = chat(id);
+  m.push({ r: 'me', t: text });
+  const typing = { r: 'typing' };
+  m.push(typing); drawMsgs();
+  st.sending = true;
+
+  if (DEMO) {
+    const target = id === 'hub' ? DEMO_ROUTE.find(([re]) => re.test(text))?.[1] : id;
+    if (target) setState(target, 'work', text);
+    setTimeout(() => {
+      m.splice(m.indexOf(typing), 1);
+      const a = AG.find((x) => x.id === target);
+      if (id === 'hub' && a) m.push({ r: 'sys', t: `Encaminhado para ${a.name}` });
+      m.push(a ? { r: 'bot', t: a.demo, from: a.id } : { r: 'bot', t: 'Ainda não sei qual agente atende isso. Pode me dar mais detalhes?', from: 'hub' });
+      if (target) setState(target, 'play');
+      st.sending = false; render();
+    }, 2200);
+    return;
+  }
+
+  let reply = null;
+  try {
+    await api.sendChat(id, text, (ev) => {
+      if (ev.type === 'route') {
+        if (id === 'hub' && ev.agent !== 'hub') m.splice(m.indexOf(typing), 0, { r: 'sys', t: `Encaminhado para ${agentName(ev.agent)}` });
+        reply = { r: 'bot', t: '', from: ev.agent };
+      } else if (ev.type === 'delta') {
+        if (!reply) reply = { r: 'bot', t: '', from: id };
+        if (!m.includes(reply)) m.splice(m.indexOf(typing), 1, reply);
+        reply.t += ev.text;
+      } else if (ev.type === 'error') {
+        throw new Error(ev.message);
+      }
+      if (st.sel === id) drawMsgs();
+    });
+  } catch (e) {
+    m.push({ r: 'err', t: `Não consegui responder agora. ${e.message || ''}`.trim() });
+  } finally {
+    const i = m.indexOf(typing); if (i >= 0) m.splice(i, 1);
+    st.sending = false;
+    if (st.sel === id) drawMsgs();
+  }
+}
+
+/* ---------- tela inicial ---------- */
+function homeArt() {
+
+  const W=[[175,440,1.15,'docs',0],[380,425,1.15,'grupos',1],[585,440,1.15,'dayuse',0],[260,565,1.4,'email',1],[380,585,1.4,'social',0],[500,565,1.4,'reservas',1]];
+  let s=`<defs><linearGradient id="hs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a2b55"/><stop offset="1" stop-color="#0d3d73"/></linearGradient></defs>
+  <circle cx="380" cy="300" r="290" fill="url(#hs)"/>
+  <path d="M120 360A270 270 0 0 1 560 90" stroke="#BEE123" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="560" cy="90" r="12" fill="#00142F" stroke="#BEE123" stroke-width="4"/><circle cx="120" cy="360" r="12" fill="#00142F" stroke="#BEE123" stroke-width="4"/>
+  <path d="M640 420A270 270 0 0 1 600 160" stroke="#F08416" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="600" cy="160" r="10" fill="#00142F" stroke="#F08416" stroke-width="4"/>
+  <circle cx="600" cy="110" r="0"/>
+  <g transform="translate(380 330)" fill="#fff"><rect x="-34" y="0" width="68" height="70"/><path d="M-44 4L0 -50L44 4Z"/><rect x="-14" y="-92" width="28" height="44"/><path d="M-20 -88L0 -120L20 -88Z"/><rect x="-2.5" y="-142" width="5" height="24"/><rect x="-10" y="-134" width="20" height="5"/><path d="M-12 70V44a12 12 0 0 1 24 0V70Z" fill="#00142F"/><path d="M-5 -60v-14a5 5 0 0 1 10 0v14Z" fill="#00142F"/></g>
+  <clipPath id="hc"><circle cx="380" cy="300" r="290"/></clipPath><g clip-path="url(#hc)"><path d="M40 420Q380 330 720 420V600H40Z" fill="#61A11F"/><path d="M40 470Q300 410 720 490V600H40Z" fill="#4a8a17"/></g>
+  <g fill="#61A11F"><circle cx="250" cy="395" r="34"/><circle cx="520" cy="392" r="38"/></g><g fill="#7cbf2a"><circle cx="236" cy="385" r="18"/><circle cx="530" cy="378" r="20"/></g>`;
+  s+=W.map(([x,y,k,id,w])=>{const a=AG.find(b=>b.id===id);return `<g transform="translate(${x} ${y})"><ellipse rx="${24*k}" ry="${6*k}" fill="#000" opacity=".25"/><g transform="scale(${k})" class="${w?'wave':'hop'}" style="animation-delay:${x%7/10}s">${body(a)}</g><rect x="-36" y="10" width="72" height="22" rx="11" fill="#00142F" opacity=".9"/><text y="25" text-anchor="middle" class="label">${a.name}</text></g>`}).join('');
+  $('homeArt').innerHTML=s;
+  $('strip').innerHTML=AG.map(a=>`<div>${avatar(a,40)}<p style="margin:0"><b>${a.name}</b><span>${esc(a.role)}</span></p></div>`).join('');
+
+}
+
+function route() {
+  const inApp = location.hash.slice(1) === 'escritorio' && (DEMO || st.user);
+  $('home').hidden = !!inApp; $('app').hidden = !inApp;
+  window.scrollTo(0, 0);
+}
+
+async function enterApp(user) {
+  st.user = user;
+  $('me').textContent = user?.email || '';
+  $('logout').hidden = DEMO;
+  if (!DEMO) {
+    const rows = await api.loadStatus().catch(() => []);
+    rows.forEach(applyStatus);
+    api.watchStatus(applyStatus);
+  }
+  AG.forEach((a) => place(a, false));
+  location.hash = 'escritorio'; route();
+  select(st.sel);
+}
+
+function applyStatus(row) {
+  if (!row || !st.agents[row.agent_id]) return;
+  const fresh = Date.now() - new Date(row.updated_at).getTime() < STALE_MS;
+  setState(row.agent_id, row.state === 'work' && fresh ? 'work' : 'play', row.task);
+}
+
+/* ---------- eventos ---------- */
+$('roster').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id); });
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id); });
+$('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) send(b.textContent); });
+$('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
+$('allWork').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'work', 'Tarefa de demonstração'), i * 150)));
+$('allPlay').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'play'), i * 150)));
+$('logout').addEventListener('click', async () => { await api.signOut(); st.user = null; st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
+$('login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('lerr'); err.hidden = true;
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    const user = DEMO ? { email: '' } : await api.signIn($('lemail').value.trim(), $('lpass').value);
+    $('lpass').value = '';
+    await enterApp(user);
+  } catch (ex) {
+    err.textContent = /invalid/i.test(ex.message) ? 'Email ou senha incorretos.' : `Não foi possível entrar: ${ex.message}`;
+    err.hidden = false;
+  } finally { if (btn) btn.disabled = false; }
+});
+addEventListener('hashchange', route);
+function tick() {
+  const d = new Date();
+  $('hand')?.setAttribute('transform', `rotate(${d.getMinutes() * 6})`);
+  $('hand2')?.setAttribute('transform', `rotate(${(d.getHours() % 12) * 30 + d.getMinutes() / 2})`);
+  // agentes "presos" trabalhando sem atualização voltam a jogar
+  if (!DEMO) AG.forEach((a) => { const s = st.agents[a.id]; if (s.state === 'work' && s.since && Date.now() - s.since > STALE_MS) setState(a.id, 'play'); });
+}
+setInterval(tick, 10000);
+
+/* ---------- início ---------- */
+(async () => {
+  scene($('scene'), AG, '/logo.jpg', select);
+  homeArt(); tick();
+  if (DEMO) {
+    $('demoActs').hidden = false;
+    $('lhint').textContent = 'Modo demonstração: o Supabase ainda não foi configurado. Qualquer email entra.';
+    $('note').textContent = 'Modo demonstração com respostas prontas. Configure o Supabase para usar a Claude.';
+  }
+  render();
+  const user = await api.currentUser();
+  if (user) await enterApp(user); else { location.hash = ''; route(); }
+})();

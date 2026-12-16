@@ -1,0 +1,80 @@
+// Conexão com o Supabase: login, histórico, status dos agentes e chat com a Claude.
+import { createClient } from '@supabase/supabase-js';
+
+const URL = import.meta.env.VITE_SUPABASE_URL;
+const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+export const configured = Boolean(URL && KEY);
+export const sb = configured ? createClient(URL, KEY) : null;
+
+export async function currentUser() {
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.user ?? null;
+}
+
+export async function signIn(email, password) {
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return data.user;
+}
+
+export const signOut = () => sb?.auth.signOut();
+
+// Histórico da conversa do usuário com um agente (ou com a central, id "hub").
+export async function loadHistory(agentId) {
+  const { data: conv } = await sb.from('conversations').select('id').eq('agent_id', agentId).maybeSingle();
+  if (!conv) return [];
+  const { data, error } = await sb.from('messages')
+    .select('role, content, agent_id, created_at')
+    .eq('conversation_id', conv.id)
+    .order('created_at', { ascending: true })
+    .limit(200);
+  if (error) throw error;
+  return data;
+}
+
+export async function loadStatus() {
+  const { data, error } = await sb.from('agent_status').select('*');
+  if (error) throw error;
+  return data;
+}
+
+export function watchStatus(onChange) {
+  return sb.channel('agent_status')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_status' }, (p) => onChange(p.new))
+    .subscribe();
+}
+
+// Envia a mensagem para a função "chat" e recebe a resposta aos poucos (SSE).
+// onEvent recebe {type:'route'|'delta'|'done'|'error', ...}
+export async function sendChat(agentId, message, onEvent) {
+  const { data } = await sb.auth.getSession();
+  const res = await fetch(`${URL}/functions/v1/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${data.session?.access_token}`,
+      apikey: KEY,
+    },
+    body: JSON.stringify({ agent_id: agentId, message }),
+  });
+  if (!res.ok || !res.body) {
+    const t = await res.text().catch(() => '');
+    throw new Error(t || `Erro ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      const line = chunk.split('\n').find((l) => l.startsWith('data: '));
+      if (line) onEvent(JSON.parse(line.slice(6)));
+    }
+  }
+}
