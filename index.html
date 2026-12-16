@@ -74,7 +74,7 @@
   <div class="sgrid">
     <nav class="stabs" id="stabs">
       <button type="button" data-t="users" class="on">Usuários</button>
-      <button type="button" data-t="claude">Chave da Claude</button>
+      <button type="button" data-t="ai">Inteligência artificial</button>
       <button type="button" data-t="imap">Webmail</button>
       <button type="button" data-t="google">Conta Google</button>
     </nav>
@@ -96,13 +96,15 @@
         </form>
       </section>
 
-      <section data-p="claude" hidden>
-        <h3>Chave da API da Claude</h3>
-        <p class="status" id="cstatus"></p>
-        <p class="help">Crie a chave em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> (API Keys). Ela é testada antes de ser salva.</p>
-        <form id="cform" class="sform">
-          <label>Chave<input id="ckey" type="password" autocomplete="off" placeholder="sk-ant-…" required></label>
-          <div class="brow"><button class="btn pri" type="submit">Salvar e testar</button><button class="btn" type="button" id="ctest">Testar a atual</button><button class="btn" type="button" id="crem">Remover</button></div>
+      <section data-p="ai" hidden>
+        <h3>Inteligência artificial</h3>
+        <p class="help">Cadastre a chave de uma ou mais IAs. Cada chave é testada e a lista de modelos disponíveis é carregada automaticamente. Depois escolha qual IA e qual modelo cada agente usa.</p>
+        <div class="provs" id="provs"></div>
+        <form id="aform" class="sform">
+          <h4>Qual IA cada agente usa</h4>
+          <p class="help" style="margin:0">A IA padrão atende a central Santa Mind, escolhe o agente certo e responde por todo agente marcado como "usar a padrão".</p>
+          <div class="scroll"><table class="utable"><thead><tr><th>Agente</th><th>IA</th><th>Modelo</th></tr></thead><tbody id="abody"></tbody></table></div>
+          <button class="btn pri" type="submit">Salvar escolhas</button>
         </form>
       </section>
 

@@ -1,10 +1,9 @@
 // Função "chat": recebe a mensagem da equipe, escolhe o agente (na central),
-// chama a API da Claude e devolve a resposta em tempo real (Server-Sent Events).
-// A chave ANTHROPIC_API_KEY fica nos segredos do Supabase, nunca no navegador.
-import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
+// chama a IA configurada para esse agente (Claude, Gemini ou OpenAI) e devolve a resposta
+// em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { AIError, complete, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, stream } from "../_shared/ai.ts";
 
-const MODEL = "claude-opus-5-5";
 const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs"] as const;
 const HISTORY_LIMIT = 30;
 
@@ -19,45 +18,33 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-// Chave da Claude: a cadastrada na tela de Configurações (cofre) ou, se não houver, o segredo da função.
-async function claudeKey(): Promise<string | null> {
-  const { data } = await admin.rpc("secret_get", { p_name: "anthropic_api_key" });
-  return (data as string | null) || Deno.env.get("ANTHROPIC_API_KEY") || null;
+type AiSettings = { default?: ModelChoice; agents?: Record<string, ModelChoice | undefined> };
+
+async function aiSettings(): Promise<AiSettings> {
+  const { data } = await admin.from("settings").select("value").eq("key", "ai").maybeSingle();
+  return (data?.value as AiSettings) ?? {};
 }
 
+// Chave da IA: a cadastrada em Configurações (cofre). Para a Claude, aceita também o segredo da função.
+async function keyFor(c: ModelChoice): Promise<string | null> {
+  const { data } = await admin.rpc("secret_get", { p_name: KEY_NAME[c.provider] });
+  return (data as string | null) || (c.provider === "anthropic" ? Deno.env.get("ANTHROPIC_API_KEY") ?? null : null);
+}
+
+const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[agentId] ?? ai.default ?? FALLBACK_CHOICE;
+
 // Na central, decide qual agente deve responder.
-async function routeMessage(anthropic: Anthropic, text: string): Promise<string> {
-  const res = await anthropic.messages.create({
-    model: MODEL,
-    max_tokens: 1024,
-    output_config: {
-      effort: "low",
-      format: {
-        type: "json_schema",
-        schema: {
-          type: "object",
-          properties: { agente: { type: "string", enum: [...AGENT_IDS, "hub"] } },
-          required: ["agente"],
-          additionalProperties: false,
-        },
-      },
-    },
-    system:
-      "Você encaminha pedidos da equipe do Hotel Santa Bárbara para um agente. " +
-      "email: emails e caixa de entrada. social: redes sociais, comentários, directs. " +
-      "grupos: grupos, eventos, orçamentos, casamentos, retiros. dayuse: Day Use, vagas e agenda do dia. " +
-      "reservas: reservas, pagamentos, extrato, PMS. docs: documentos, políticas, contratos, Drive. " +
-      "hub: dúvidas gerais ou nenhum dos anteriores.",
-    messages: [{ role: "user", content: text }],
-  });
-  if (res.stop_reason === "refusal") return "hub";
-  const block = res.content.find((b) => b.type === "text");
-  try {
-    const id = JSON.parse(block && block.type === "text" ? block.text : "{}").agente;
-    return [...AGENT_IDS, "hub"].includes(id) ? id : "hub";
-  } catch {
-    return "hub";
-  }
+async function routeMessage(c: ModelChoice, key: string, text: string): Promise<string> {
+  const ids = [...AGENT_IDS, "hub"];
+  const out = await complete(c, key,
+    "Você encaminha pedidos da equipe do Hotel Santa Bárbara para um agente. Responda SOMENTE com um destes ids, sem mais nada: " +
+    "email (emails e caixa de entrada), social (redes sociais, comentários, directs), " +
+    "grupos (grupos, eventos, orçamentos, casamentos, retiros), dayuse (Day Use, vagas e agenda do dia), " +
+    "reservas (reservas, pagamentos, extrato, PMS), docs (documentos, políticas, contratos, Drive), " +
+    "hub (dúvidas gerais ou nenhum dos anteriores).",
+    [{ role: "user", content: text }], 1024).catch(() => "hub");
+  const found = out.toLowerCase().match(/\b(email|social|grupos|dayuse|reservas|docs|hub)\b/);
+  return found && ids.includes(found[1]) ? found[1] : "hub";
 }
 
 async function setStatus(agentId: string, state: "work" | "play", task: string | null) {
@@ -80,9 +67,11 @@ Deno.serve(async (req) => {
   const { agent_id: chatId, message } = await req.json().catch(() => ({}));
   const text = typeof message === "string" ? message.trim().slice(0, 8000) : "";
   if (!text || ![...AGENT_IDS, "hub"].includes(chatId)) return json({ error: "Mensagem ou agente inválido." }, 400);
-  const apiKey = await claudeKey();
-  if (!apiKey) return json({ error: "A chave da Claude ainda não foi cadastrada. Um administrador pode cadastrar em Configurações." }, 500);
-  const anthropic = new Anthropic({ apiKey });
+
+  const ai = await aiSettings();
+  const first = choiceFor(ai, chatId);
+  const firstKey = await keyFor(first);
+  if (!firstKey) return json({ error: `A chave da ${LABEL[first.provider]} ainda não foi cadastrada. Um administrador pode cadastrar em Configurações.` }, 500);
 
   // Conversa da pessoa com esse agente (cria se não existir).
   const { data: conv, error: convErr } = await admin.from("conversations")
@@ -94,8 +83,8 @@ Deno.serve(async (req) => {
     .eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(HISTORY_LIMIT);
   await admin.from("messages").insert({ conversation_id: conv.id, role: "user", content: text, agent_id: chatId });
 
-  // Monta o histórico alternando usuário/assistente, como a API exige.
-  const history: Anthropic.MessageParam[] = [];
+  // Monta o histórico alternando usuário/assistente, como as APIs exigem.
+  const history: Msg[] = [];
   for (const m of (past ?? []).reverse()) {
     const role = m.role === "user" ? "user" : "assistant";
     const last = history[history.length - 1];
@@ -108,36 +97,24 @@ Deno.serve(async (req) => {
   else history.push({ role: "user", content: text });
 
   const encoder = new TextEncoder();
-  const stream = new ReadableStream({
+  const body = new ReadableStream({
     async start(controller) {
       const send = (ev: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
       let agentId = chatId as string;
       let answer = "";
       try {
-        if (chatId === "hub") agentId = await routeMessage(anthropic, text);
-        send({ type: "route", agent: agentId });
+        if (chatId === "hub") agentId = await routeMessage(first, firstKey, text);
+        const choice = choiceFor(ai, agentId);
+        const key = choice.provider === first.provider ? firstKey : await keyFor(choice);
+        if (!key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada.`);
+        send({ type: "route", agent: agentId, provider: choice.provider, model: choice.model });
         await setStatus(agentId, "work", text.slice(0, 80));
 
         const { data: agent } = await admin.from("agents").select("system_prompt").eq("id", agentId).single();
-
-        const s = anthropic.beta.messages.stream({
-          model: MODEL,
-          max_tokens: 16000,
-          output_config: { effort: "medium" },
-          // Se a Claude recusar por política, a própria API tenta o modelo reserva recomendado.
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          system: agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.",
-          messages: history,
-        });
-        for await (const ev of s) {
-          if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
-            answer += ev.delta.text;
-            send({ type: "delta", text: ev.delta.text });
-          }
-        }
-        const final = await s.finalMessage();
-        if (final.stop_reason === "refusal") {
+        const result = await stream(choice, key,
+          agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.",
+          history, (t) => { answer += t; send({ type: "delta", text: t }); });
+        if (result === "refusal" && !answer) {
           answer = "Não posso ajudar com esse pedido. Tente reformular ou fale com o responsável da área.";
           send({ type: "delta", text: answer });
         }
@@ -145,11 +122,7 @@ Deno.serve(async (req) => {
         send({ type: "done" });
       } catch (e) {
         console.error(e);
-        const msg = e instanceof Anthropic.RateLimitError ? "Muitas solicitações agora. Tente em alguns segundos."
-          : e instanceof Anthropic.AuthenticationError ? "A chave da API da Claude é inválida."
-          : e instanceof Anthropic.APIError ? `A API da Claude respondeu com erro (${e.status ?? "sem status"}).`
-          : "Erro inesperado na função de chat.";
-        send({ type: "error", message: msg });
+        send({ type: "error", message: e instanceof AIError ? e.message : "Erro inesperado na função de chat." });
       } finally {
         await setStatus(agentId, "play", null).catch(() => {});
         controller.close();
@@ -157,7 +130,7 @@ Deno.serve(async (req) => {
     },
   });
 
-  return new Response(stream, {
+  return new Response(body, {
     headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
   });
 });

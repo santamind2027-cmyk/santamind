@@ -1,5 +1,6 @@
 // Tela de Configurações (só administradores): usuários, chave da Claude, webmail e conta Google.
 import * as api from './api.js';
+import { AGENTS, HUB } from './agents.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,14 +45,63 @@ async function loadUsers() {
   $('ubody').querySelectorAll('tr').forEach((tr) => { tr._u = users.find((u) => u.id === tr.dataset.id); });
 }
 
+
+/* ---------- inteligência artificial ---------- */
+const PROV_INFO = {
+  anthropic: { label: 'Claude', url: 'https://platform.claude.com/settings/keys', ph: 'sk-ant-…' },
+  google: { label: 'Google Gemini', url: 'https://aistudio.google.com/apikey', ph: 'AIza…' },
+  openai: { label: 'OpenAI', url: 'https://platform.openai.com/api-keys', ph: 'sk-…' },
+};
+let aiState = { ai: {}, envClaude: false };
+
+const hasKey = (p) => Boolean(aiState.ai.keys?.[p]) || (p === 'anthropic' && aiState.envClaude);
+const modelsOf = (p) => aiState.ai.models?.[p] ?? (p === 'anthropic' ? ['claude-opus-5-5'] : []);
+
+function drawProviders() {
+  $('provs').innerHTML = Object.entries(PROV_INFO).map(([p, i]) => {
+    const k = aiState.ai.keys?.[p];
+    const st = k ? `Conectada (${esc(k.hint)}) · ${modelsOf(p).length} modelos` : (p === 'anthropic' && aiState.envClaude ? 'Usando a chave do Supabase' : 'Sem chave');
+    return `<div class="prov" data-p="${p}"><h4>${i.label}</h4><p class="status ${hasKey(p) ? 'on' : 'off'}">${st}</p>
+      <input type="password" autocomplete="off" placeholder="${i.ph}" aria-label="Chave da ${i.label}">
+      <div class="brow"><button class="btn pri mini" type="button" data-a="save">Salvar e testar</button>${hasKey(p) ? '<button class="btn mini" type="button" data-a="test">Testar</button><button class="btn mini" type="button" data-a="remove">Remover</button>' : ''}</div>
+      <a href="${i.url}" target="_blank" rel="noopener">Onde criar a chave</a></div>`;
+  }).join('');
+}
+
+function choiceRow(id, name, cur, isDefault) {
+  const provs = Object.keys(PROV_INFO).filter(hasKey);
+  const p = cur?.provider && provs.includes(cur.provider) ? cur.provider : (isDefault ? provs[0] : '');
+  const provSel = `<select data-k="p" aria-label="IA de ${esc(name)}">${isDefault ? '' : '<option value="">Usar a padrão</option>'}${provs.map((x) => `<option value="${x}"${x === p ? ' selected' : ''}>${PROV_INFO[x].label}</option>`).join('')}</select>`;
+  const models = p ? modelsOf(p) : [];
+  const m = cur?.model && models.includes(cur.model) ? cur.model : models[0];
+  const modSel = p ? `<select data-k="m" aria-label="Modelo de ${esc(name)}">${models.map((x) => `<option${x === m ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : '<small class="help">—</small>';
+  return `<tr data-id="${id}"><td><b>${esc(name)}</b>${isDefault ? '<br><small class="help">Padrão</small>' : ''}</td><td>${provSel}</td><td>${modSel}</td></tr>`;
+}
+
+function drawAssign() {
+  const ai = aiState.ai;
+  $('abody').innerHTML = choiceRow('default', HUB.name, ai.default, true) + AGENTS.map((a) => choiceRow(a.id, a.name, ai.agents?.[a.id], false)).join('');
+}
+
+async function loadAI() {
+  aiState = await api.adminCall('ai.get');
+  aiState.ai = aiState.ai || {};
+  drawProviders(); drawAssign();
+}
+
+function readAssign() {
+  const out = { default: null, agents: {} };
+  $('abody').querySelectorAll('tr').forEach((tr) => {
+    const p = tr.querySelector('[data-k="p"]')?.value, m = tr.querySelector('[data-k="m"]')?.value;
+    const c = p && m ? { provider: p, model: m } : null;
+    if (tr.dataset.id === 'default') out.default = c; else if (c) out.agents[tr.dataset.id] = c;
+  });
+  return out;
+}
+
 /* ---------- status das integrações ---------- */
 async function loadStatus() {
   const s = await api.adminCall('settings.get');
-  const c = $('cstatus');
-  if (s.claude?.hint) { c.textContent = `Cadastrada (${s.claude.hint}), testada em ${when(s.claude.checked_at)}.`; c.className = 'status on'; }
-  else if (s.envKey) { c.textContent = 'Usando a chave cadastrada direto no Supabase. Cadastre aqui para trocar pelo painel.'; c.className = 'status on'; }
-  else { c.textContent = 'Nenhuma chave cadastrada. O chat não funciona sem ela.'; c.className = 'status off'; }
-
   const i = $('istatus'), im = s.imap || {};
   if (im.host) {
     i.textContent = `Conectado a ${im.user} em ${im.host}. Caixa de entrada: ${im.messages ?? 0} mensagens, ${im.unseen ?? 0} não lidas (teste em ${when(im.checked_at)}).`;
@@ -67,7 +117,7 @@ async function loadStatus() {
 }
 
 export async function openSettings() {
-  try { await Promise.all([loadUsers(), loadStatus()]); }
+  try { await Promise.all([loadUsers(), loadStatus(), loadAI()]); }
   catch (e) { flash(e.message, false); }
 }
 
@@ -105,15 +155,32 @@ export function initSettings(profile) {
     }
   });
 
-  $('cform').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const r = await run(e.submitter, () => api.adminCall('claude.save', { key: $('ckey').value }), 'Chave testada e salva. O chat já usa a nova chave.');
-    if (r) { $('ckey').value = ''; loadStatus(); }
+  $('provs').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const box = b.closest('.prov'), p = box.dataset.p, label = PROV_INFO[p].label;
+    const act = b.dataset.a;
+    const r = await run(b, () => act === 'save' ? api.adminCall('ai.key.save', { provider: p, key: box.querySelector('input').value })
+      : act === 'test' ? api.adminCall('ai.key.test', { provider: p })
+      : api.adminCall('ai.key.remove', { provider: p }),
+      (x) => act === 'remove' ? `Chave da ${label} removida.` : `${label} funcionando: ${x.models} modelos disponíveis.`);
+    if (r) loadAI();
   });
-  $('ctest').addEventListener('click', (e) => run(e.currentTarget, () => api.adminCall('claude.test'), 'A chave atual está funcionando.'));
-  $('crem').addEventListener('click', async (e) => {
-    const r = await run(e.currentTarget, () => api.adminCall('claude.remove'), 'Chave removida do painel.');
-    if (r) loadStatus();
+  // Ao trocar a IA de uma linha, recarrega a lista de modelos dela.
+  $('abody').addEventListener('change', (e) => {
+    if (e.target.dataset.k !== 'p') return;
+    const pick = readAssign();
+    const tr = e.target.closest('tr'), p = e.target.value;
+    const c = p ? { provider: p, model: modelsOf(p)[0] } : undefined;
+    if (tr.dataset.id === 'default') pick.default = c; else if (c) pick.agents[tr.dataset.id] = c; else delete pick.agents[tr.dataset.id];
+    aiState.ai = { ...aiState.ai, default: pick.default, agents: pick.agents };
+    drawAssign();
+  });
+  $('aform').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pick = readAssign();
+    if (!pick.default) { flash('Cadastre pelo menos uma chave e escolha a IA padrão.', false); return; }
+    const r = await run(e.submitter, () => api.adminCall('ai.assign', pick), 'Escolhas salvas. As próximas mensagens já usam essas IAs.');
+    if (r) loadAI();
   });
 
   $('iform').addEventListener('submit', async (e) => {

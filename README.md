@@ -2,7 +2,7 @@
 
 Hub de agentes de inteligência artificial do Hotel Santa Bárbara.
 Os agentes aparecem como personagens num escritório: vão para a mesa quando estão respondendo
-e voltam a jogar quando ficam livres. O chat usa a API da Claude.
+e voltam a jogar quando ficam livres. O chat funciona com Claude, Google Gemini ou OpenAI, escolhidos por agente na tela de Configurações.
 
 ## Como funciona
 
@@ -11,7 +11,7 @@ e voltam a jogar quando ficam livres. O chat usa a API da Claude.
 | Interface | `index.html`, `src/` | Tela inicial com login, escritório animado e chat |
 | Login | Supabase Auth | Só entra quem tem conta criada pelo administrador |
 | Banco | `supabase/migrations/` | Agentes (com o prompt de cada um), status no escritório, conversas e mensagens |
-| IA | `supabase/functions/chat/` | Recebe a mensagem, escolhe o agente (na central), chama a Claude e devolve a resposta aos poucos |
+| IA | `supabase/functions/chat/`, `_shared/ai.ts` | Recebe a mensagem, escolhe o agente (na central), chama a IA configurada e devolve a resposta aos poucos |
 
 A chave da API da Claude fica só nos segredos do Supabase. O navegador nunca vê a chave.
 
@@ -54,7 +54,7 @@ Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as info
 ## Tela de Configurações (administradores)
 
 - **Usuários:** criar, trocar papel (Equipe ou Administrador), trocar senha, desativar.
-- **Chave da Claude:** testa e guarda no cofre; o chat passa a usar essa chave.
+- **Inteligência artificial:** chaves da Claude, do Google Gemini e da OpenAI (cada uma testada, com a lista de modelos carregada da própria IA) e a escolha de IA e modelo por agente. A IA padrão atende a central e escolhe o agente.
 - **Webmail:** dados IMAP (servidor, porta, usuário, senha). A conexão é testada antes de salvar.
 - **Conta Google:** Client ID e Client Secret de um cliente OAuth do Google Cloud, depois "Conectar conta Google".
   URI de redirecionamento: `https://zrolohiliupyiuywtelz.supabase.co/functions/v1/google-callback`.

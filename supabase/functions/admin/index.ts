@@ -1,9 +1,9 @@
 // Função "admin": tudo da tela de Configurações.
 // Só administradores ativos usam (exceto a ação "me", que qualquer pessoa logada pode chamar).
 // Segredos (chave da Claude, senha do webmail, segredo do Google) vão para o cofre e nunca voltam ao navegador.
-import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ImapFlow } from "npm:imapflow@1";
+import { AIError, KEY_NAME, LABEL, listModels, type ModelChoice, type Provider, PROVIDERS } from "../_shared/ai.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -45,16 +45,12 @@ async function deleteSecret(name: string) {
 }
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-async function testClaudeKey(key: string) {
-  const client = new Anthropic({ apiKey: key });
-  try {
-    await client.models.retrieve("claude-opus-5-5");
-  } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new UserError("A chave foi recusada pela Anthropic. Confira se copiou inteira.");
-    if (e instanceof Anthropic.PermissionDeniedError) throw new UserError("A chave não tem permissão para usar o Claude Opus 5.5.");
-    if (e instanceof Anthropic.APIError) throw new UserError(`A Anthropic respondeu com erro (${e.status ?? "sem status"}).`);
-    throw e;
-  }
+const isProvider = (p: unknown): p is Provider => PROVIDERS.includes(p as Provider);
+
+// Valida a chave listando os modelos; erros da IA viram mensagens para a tela.
+async function modelsFor(p: Provider, key: string): Promise<string[]> {
+  try { return await listModels(p, key); }
+  catch (e) { if (e instanceof AIError) throw new UserError(e.message); throw e; }
 }
 
 async function testImap(cfg: { host: string; port: number; user: string; tls: boolean }, password: string) {
@@ -124,28 +120,62 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
 
     /* ---------- visão geral ---------- */
     case "settings.get": {
-      const [claude, imap, google] = await Promise.all([getSetting("claude"), getSetting("imap"), getSetting("google")]);
-      return { claude, imap, google, envKey: Boolean(Deno.env.get("ANTHROPIC_API_KEY")) };
+      const [imap, google] = await Promise.all([getSetting("imap"), getSetting("google")]);
+      return { imap, google };
     }
 
-    /* ---------- chave da Claude ---------- */
-    case "claude.save": {
-      const key = str(body.key, 300);
-      if (!key.startsWith("sk-ant-")) throw new UserError("A chave da Claude começa com sk-ant-.");
-      await testClaudeKey(key);
-      await setSecret("anthropic_api_key", key);
-      await putSetting("claude", { hint: `…${key.slice(-4)}`, updated_by: me.id, ok: true, checked_at: new Date().toISOString() });
+    /* ---------- inteligências artificiais ---------- */
+    case "ai.get": {
+      const ai = await getSetting("ai");
+      const envClaude = Boolean(Deno.env.get("ANTHROPIC_API_KEY"));
+      return { ai, envClaude, providers: PROVIDERS.map((p) => ({ id: p, label: LABEL[p] })) };
+    }
+    case "ai.key.save": {
+      if (!isProvider(body.provider)) throw new UserError("IA desconhecida.");
+      const p = body.provider, key = str(body.key, 400);
+      if (key.length < 20) throw new UserError("A chave parece incompleta.");
+      const models = await modelsFor(p, key);
+      await setSecret(KEY_NAME[p], key);
+      const ai = await getSetting("ai") as Record<string, any>;
+      ai.keys = { ...(ai.keys ?? {}), [p]: { hint: `…${key.slice(-4)}`, checked_at: new Date().toISOString() } };
+      ai.models = { ...(ai.models ?? {}), [p]: models };
+      await putSetting("ai", ai);
+      return { ok: true, models: models.length };
+    }
+    case "ai.key.test": {
+      if (!isProvider(body.provider)) throw new UserError("IA desconhecida.");
+      const p = body.provider;
+      const key = (await getSecret(KEY_NAME[p])) ?? (p === "anthropic" ? Deno.env.get("ANTHROPIC_API_KEY") ?? null : null);
+      if (!key) throw new UserError(`Nenhuma chave da ${LABEL[p]} cadastrada.`);
+      const models = await modelsFor(p, key);
+      const ai = await getSetting("ai") as Record<string, any>;
+      ai.models = { ...(ai.models ?? {}), [p]: models };
+      if (ai.keys?.[p]) ai.keys[p].checked_at = new Date().toISOString();
+      await putSetting("ai", ai);
+      return { ok: true, models: models.length };
+    }
+    case "ai.key.remove": {
+      if (!isProvider(body.provider)) throw new UserError("IA desconhecida.");
+      await deleteSecret(KEY_NAME[body.provider]);
+      const ai = await getSetting("ai") as Record<string, any>;
+      if (ai.keys) delete ai.keys[body.provider];
+      if (ai.models) delete ai.models[body.provider];
+      await putSetting("ai", ai);
       return { ok: true };
     }
-    case "claude.test": {
-      const key = (await getSecret("anthropic_api_key")) ?? Deno.env.get("ANTHROPIC_API_KEY");
-      if (!key) throw new UserError("Nenhuma chave cadastrada ainda.");
-      await testClaudeKey(key);
-      return { ok: true };
-    }
-    case "claude.remove": {
-      await deleteSecret("anthropic_api_key");
-      await putSetting("claude", {});
+    case "ai.assign": {
+      const clean = (c: unknown): ModelChoice | undefined => {
+        const x = c as ModelChoice | null;
+        return x && isProvider(x.provider) && typeof x.model === "string" && x.model ? { provider: x.provider, model: str(x.model, 120) } : undefined;
+      };
+      const ai = await getSetting("ai") as Record<string, any>;
+      ai.default = clean(body.default);
+      const agents: Record<string, ModelChoice> = {};
+      for (const [k, v] of Object.entries((body.agents ?? {}) as Record<string, unknown>)) {
+        const c = clean(v); if (c && /^[a-z]+$/.test(k)) agents[k] = c;
+      }
+      ai.agents = agents;
+      await putSetting("ai", ai);
       return { ok: true };
     }
 
