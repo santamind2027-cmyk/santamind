@@ -17,6 +17,13 @@ A chave da API da Claude fica só nos segredos do Supabase. O navegador nunca v�
 
 Sem o Supabase configurado, o site abre em **modo demonstração**, com respostas prontas.
 
+## Onde está no ar
+
+- Site: Vercel, importado deste repositório (framework Vite, build `npm run build`, saída `dist`).
+- Supabase: projeto `santamind` (`zrolohiliupyiuywtelz`).
+- Variáveis na Vercel: `VITE_SUPABASE_URL=https://zrolohiliupyiuywtelz.supabase.co` e
+  `VITE_SUPABASE_ANON_KEY=sb_publishable_gUtrDLAOKSfR2fDl9AmXvg_2i8sgB-h` (chave pública; a segurança vem das regras RLS).
+
 ## Configuração (uma vez)
 
 1. **Banco:** no Supabase, rode o arquivo `supabase/migrations/20261216000000_init.sql`
