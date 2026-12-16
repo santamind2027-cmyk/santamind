@@ -135,3 +135,33 @@ form button{min-width:44px}
 .m .from{display:block;font-size:12px;font-weight:700;color:var(--lime);margin-bottom:2px}
 .m.bot p{margin:0 0 8px}.m.bot p:last-child{margin:0}
 .demo{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--orange);color:var(--navy);font-size:12px;font-weight:700}
+/* configurações */
+.lnk{text-decoration:none;display:inline-flex;align-items:center}
+.settings{padding:16px max(2.5vw,16px);max-width:1240px;margin:0 auto}
+.shead h2{font-size:28px}.shead p{color:var(--muted);margin:6px 0 16px;max-width:70ch}
+.sgrid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px}
+@media(max-width:800px){.sgrid{grid-template-columns:minmax(0,1fr)}.stabs{flex-direction:row!important;overflow-x:auto}}
+.stabs{display:flex;flex-direction:column;gap:6px}
+.stabs button{flex:none;min-height:44px;text-align:left;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--navy2);color:var(--muted);font-weight:600}
+.stabs button.on{background:var(--lime);color:var(--navy);border-color:var(--lime)}
+.spanel{background:var(--navy2);border:1px solid var(--line);border-radius:12px;padding:20px}
+.spanel h3{font-size:22px;margin-bottom:10px}.spanel h4{margin:0 0 10px;font-size:16px}
+.smsg{padding:10px 12px;border-radius:10px;margin-bottom:14px;font-weight:600}
+.smsg.ok{background:var(--ok)}.smsg.bad{background:var(--err)}
+.status{font-weight:700;margin:0 0 8px}.status.on{color:var(--lime)}.status.off{color:var(--orange)}
+.help{color:var(--muted);font-size:14px;max-width:75ch}.help a{color:var(--lime)}
+.steps{padding-left:20px;display:grid;gap:6px}
+code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+.sform{display:grid;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.sform label{display:grid;gap:6px;font-size:13px;font-weight:700}
+.sform input,.sform select,.utable select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white);font-size:16px}
+.sform label.chk{display:flex;align-items:center;gap:8px}.sform label.chk input{min-height:auto;width:18px;height:18px}
+.frow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.brow{display:flex;gap:8px;flex-wrap:wrap}
+.btn.mini{min-height:30px;padding:4px 10px;font-size:13px}
+.utable{width:100%;border-collapse:collapse;font-size:14px}
+.utable th{text-align:left;color:var(--muted);font-size:13px;padding:8px;border-bottom:1px solid var(--line)}
+.utable td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.utable select{min-height:36px;font-size:14px;padding:4px 8px}
+.pwf{display:flex;gap:6px}.pwf input{min-height:36px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--navy);color:#fff;width:140px}
+.sform>.btn{justify-self:start}

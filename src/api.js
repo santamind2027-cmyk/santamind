@@ -78,3 +78,22 @@ export async function sendChat(agentId, message, onEvent) {
     }
   }
 }
+
+// Chama a função "admin" (tela de Configurações). Lança erro com a mensagem do servidor.
+export async function adminCall(action, payload = {}) {
+  const { data } = await sb.auth.getSession();
+  const res = await fetch(`${URL}/functions/v1/admin`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${data.session?.access_token}`,
+      apikey: KEY,
+    },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
+  return body;
+}
+
+export const FUNCTIONS_URL = URL ? `${URL}/functions/v1` : '';

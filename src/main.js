@@ -3,6 +3,7 @@ import { AGENTS as AG, HUB, DEMO_ROUTE } from './agents.js';
 import { head, body } from './chars.js';
 import { scene } from './scene.js';
 import * as api from './api.js';
+import { initSettings, openSettings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -166,8 +167,14 @@ function homeArt() {
 }
 
 function route() {
-  const inApp = location.hash.slice(1) === 'escritorio' && (DEMO || st.user);
+  const h = location.hash.slice(1);
+  const logged = DEMO || st.user;
+  const settings = h === 'configuracoes' && st.isAdmin;
+  const inApp = logged && (h === 'escritorio' || settings);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
+  $('officeView').hidden = !!settings; $('settingsView').hidden = !settings;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !settings;
+  if (settings) openSettings();
   window.scrollTo(0, 0);
 }
 
@@ -176,12 +183,20 @@ async function enterApp(user) {
   $('me').textContent = user?.email || '';
   $('logout').hidden = DEMO;
   if (!DEMO) {
+    try {
+      const { profile } = await api.adminCall('me');
+      st.isAdmin = profile.role === 'admin';
+      if (st.isAdmin && !st.settingsReady) { initSettings(profile); st.settingsReady = true; }
+    } catch (e) {
+      if (/desativado/i.test(e.message)) { await api.signOut(); throw e; }
+    }
     const rows = await api.loadStatus().catch(() => []);
     rows.forEach(applyStatus);
     api.watchStatus(applyStatus);
   }
   AG.forEach((a) => place(a, false));
-  location.hash = 'escritorio'; route();
+  if (location.hash !== '#configuracoes' || !st.isAdmin) location.hash = 'escritorio';
+  route();
   select(st.sel);
 }
 
@@ -198,7 +213,7 @@ $('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'
 $('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
 $('allWork').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'work', 'Tarefa de demonstração'), i * 150)));
 $('allPlay').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'play'), i * 150)));
-$('logout').addEventListener('click', async () => { await api.signOut(); st.user = null; st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
+$('logout').addEventListener('click', async () => { await api.signOut(); st.user = null; st.isAdmin = false; st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('lerr'); err.hidden = true;
@@ -233,5 +248,6 @@ setInterval(tick, 10000);
   }
   render();
   const user = await api.currentUser();
-  if (user) await enterApp(user); else { location.hash = ''; route(); }
+  if (user) await enterApp(user).catch(() => { location.hash = ''; route(); });
+  else { if (location.hash !== '') location.hash = ''; route(); }
 })();

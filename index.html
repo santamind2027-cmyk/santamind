@@ -37,12 +37,14 @@
   <img src="./logo.jpg" alt="Santa Mind">
   <div class="hstat" aria-live="polite">
     <span class="who-am-i" id="me"></span>
+    <a class="btn lnk" id="goOffice" href="#escritorio" hidden>Escritório</a>
+    <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
     <button class="btn" id="logout" type="button">Sair</button>
     <span class="pill pw"><span class="dot"></span><span id="nWork">0 trabalhando</span></span>
     <span class="pill pp"><span class="dot"></span><span id="nPlay">0 em pausa</span></span>
   </div>
 </header>
-<main>
+<main id="officeView">
   <section class="card office" aria-label="Escritório dos agentes">
     <div class="otop">
       <div><h2>Escritório</h2><p>Agentes com tarefa vão para a mesa. Livres, vão jogar.</p></div>
@@ -67,6 +69,78 @@
     <p class="note" id="note">As respostas são sugestões da IA. A equipe revisa antes de agir.</p>
   </aside>
 </main>
+<section id="settingsView" class="settings" hidden aria-label="Configurações">
+  <div class="shead"><h2>Configurações</h2><p>Só administradores veem esta tela. Senhas e chaves ficam guardadas no cofre do Supabase e não aparecem de novo depois de salvas.</p></div>
+  <div class="sgrid">
+    <nav class="stabs" id="stabs">
+      <button type="button" data-t="users" class="on">Usuários</button>
+      <button type="button" data-t="claude">Chave da Claude</button>
+      <button type="button" data-t="imap">Webmail</button>
+      <button type="button" data-t="google">Conta Google</button>
+    </nav>
+    <div class="spanel">
+      <div id="msg" class="smsg" role="status" hidden></div>
+
+      <section data-p="users">
+        <h3>Usuários da equipe</h3>
+        <div class="scroll"><table class="utable"><thead><tr><th>Nome</th><th>Email</th><th>Papel</th><th>Acesso</th><th>Último login</th><th></th></tr></thead><tbody id="ubody"></tbody></table></div>
+        <form id="uform" class="sform">
+          <h4>Novo usuário</h4>
+          <div class="frow">
+            <label>Nome<input id="un" autocomplete="off"></label>
+            <label>Email<input id="ue" type="email" autocomplete="off" required></label>
+            <label>Senha inicial<input id="up" type="password" autocomplete="new-password" minlength="8" required></label>
+            <label>Papel<select id="ur"><option value="equipe">Equipe</option><option value="admin">Administrador</option></select></label>
+          </div>
+          <button class="btn pri" type="submit">Criar usuário</button>
+        </form>
+      </section>
+
+      <section data-p="claude" hidden>
+        <h3>Chave da API da Claude</h3>
+        <p class="status" id="cstatus"></p>
+        <p class="help">Crie a chave em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> (API Keys). Ela é testada antes de ser salva.</p>
+        <form id="cform" class="sform">
+          <label>Chave<input id="ckey" type="password" autocomplete="off" placeholder="sk-ant-…" required></label>
+          <div class="brow"><button class="btn pri" type="submit">Salvar e testar</button><button class="btn" type="button" id="ctest">Testar a atual</button><button class="btn" type="button" id="crem">Remover</button></div>
+        </form>
+      </section>
+
+      <section data-p="imap" hidden>
+        <h3>Webmail do hotel</h3>
+        <p class="status" id="istatus"></p>
+        <p class="help">Use os dados de IMAP do seu provedor. No Gmail ou Google Workspace: servidor <b>imap.gmail.com</b>, porta 993, e uma <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">senha de app</a>. O agente Email só lê; não envia nem apaga nada.</p>
+        <form id="iform" class="sform">
+          <div class="frow">
+            <label>Servidor IMAP<input id="ih" placeholder="imap.seudominio.com.br" required></label>
+            <label>Porta<input id="ipt" type="number" value="993" required></label>
+            <label>Usuário (email)<input id="iu" autocomplete="off" required></label>
+            <label>Senha<input id="ipw" type="password" autocomplete="new-password" placeholder="mantém a atual se vazio"></label>
+          </div>
+          <label class="chk"><input id="itls" type="checkbox" checked> Conexão segura (SSL/TLS)</label>
+          <div class="brow"><button class="btn pri" type="submit">Salvar e testar</button><button class="btn" type="button" id="itest">Testar a atual</button><button class="btn" type="button" id="irem">Remover</button></div>
+        </form>
+      </section>
+
+      <section data-p="google" hidden>
+        <h3>Conta Google (Drive)</h3>
+        <p class="status" id="gstatus"></p>
+        <ol class="help steps">
+          <li>No <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, ative a <b>Google Drive API</b> e crie um <b>ID do cliente OAuth</b> do tipo Aplicativo da Web.</li>
+          <li>Em URIs de redirecionamento autorizados, adicione: <code id="gredir"></code> <button class="btn mini" type="button" id="gcopy">Copiar</button></li>
+          <li>Cole abaixo o Client ID e o Client Secret, salve e clique em Conectar.</li>
+        </ol>
+        <form id="gform" class="sform">
+          <div class="frow">
+            <label>Client ID<input id="gid" autocomplete="off" placeholder="….apps.googleusercontent.com" required></label>
+            <label>Client Secret<input id="gsec" type="password" autocomplete="off" placeholder="mantém o atual se vazio"></label>
+          </div>
+          <div class="brow"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" id="gconn">Conectar conta Google</button><button class="btn" type="button" id="gdisc">Desconectar</button></div>
+        </form>
+      </section>
+    </div>
+  </div>
+</section>
 </div>
 <script type="module" src="./src/main.js"></script>
 </body>

@@ -28,10 +28,11 @@ Sem o Supabase configurado, o site abre em **modo demonstração**, com resposta
 
 1. **Banco:** no Supabase, rode o arquivo `supabase/migrations/20261216000000_init.sql`
    (SQL Editor > New query > colar > Run), ou `supabase db push` pela CLI.
-2. **Chave da Claude:** crie uma chave em <https://platform.claude.com> e cadastre em
-   Supabase > Edge Functions > Secrets com o nome `ANTHROPIC_API_KEY`.
-3. **Função de chat:** `supabase functions deploy chat` (pela CLI, dentro desta pasta).
-4. **Usuários:** Supabase > Authentication > Users > Add user (email e senha de cada pessoa da equipe).
+2. **Chave da Claude:** cadastre na tela **Configurações** do site (fica no cofre do Supabase).
+   Alternativa: Supabase > Edge Functions > Secrets com o nome `ANTHROPIC_API_KEY`.
+3. **Funções:** `supabase functions deploy chat admin` e `supabase functions deploy google-callback --no-verify-jwt`.
+4. **Primeiro usuário:** Supabase > Authentication > Users > Add user. O primeiro usuário vira administrador.
+   Os próximos podem ser criados direto na tela **Configurações** do site.
 5. **Site:** copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`
    (Supabase > Project Settings > API). Na hospedagem (Vercel, Netlify etc.), cadastre as mesmas duas variáveis.
 
@@ -49,3 +50,14 @@ Dá para editar direto no Table Editor do Supabase, sem publicar o site de novo.
 
 Hoje os agentes ainda não acessam webmail, redes, PMS, extrato ou Google Drive.
 Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as informações na conversa.
+
+## Tela de Configurações (administradores)
+
+- **Usuários:** criar, trocar papel (Equipe ou Administrador), trocar senha, desativar.
+- **Chave da Claude:** testa e guarda no cofre; o chat passa a usar essa chave.
+- **Webmail:** dados IMAP (servidor, porta, usuário, senha). A conexão é testada antes de salvar.
+- **Conta Google:** Client ID e Client Secret de um cliente OAuth do Google Cloud, depois "Conectar conta Google".
+  URI de redirecionamento: `https://zrolohiliupyiuywtelz.supabase.co/functions/v1/google-callback`.
+
+Segredos ficam no Supabase Vault e só as funções do servidor conseguem ler.
+O agente Email e o agente Docs ainda não usam esses acessos para ler emails e arquivos: essa é a próxima etapa.

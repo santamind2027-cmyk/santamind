@@ -14,14 +14,19 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// Chave da Claude: a cadastrada na tela de Configurações (cofre) ou, se não houver, o segredo da função.
+async function claudeKey(): Promise<string | null> {
+  const { data } = await admin.rpc("secret_get", { p_name: "anthropic_api_key" });
+  return (data as string | null) || Deno.env.get("ANTHROPIC_API_KEY") || null;
+}
+
 // Na central, decide qual agente deve responder.
-async function routeMessage(text: string): Promise<string> {
+async function routeMessage(anthropic: Anthropic, text: string): Promise<string> {
   const res = await anthropic.messages.create({
     model: MODEL,
     max_tokens: 1024,
@@ -69,11 +74,15 @@ Deno.serve(async (req) => {
   const { data: auth } = await admin.auth.getUser(token);
   const user = auth?.user;
   if (!user) return json({ error: "Faça login para usar o chat." }, 401);
+  const { data: profile } = await admin.from("profiles").select("active").eq("id", user.id).maybeSingle();
+  if (profile && !profile.active) return json({ error: "Seu acesso está desativado." }, 403);
 
   const { agent_id: chatId, message } = await req.json().catch(() => ({}));
   const text = typeof message === "string" ? message.trim().slice(0, 8000) : "";
   if (!text || ![...AGENT_IDS, "hub"].includes(chatId)) return json({ error: "Mensagem ou agente inválido." }, 400);
-  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "A chave da API da Claude ainda não foi cadastrada no Supabase." }, 500);
+  const apiKey = await claudeKey();
+  if (!apiKey) return json({ error: "A chave da Claude ainda não foi cadastrada. Um administrador pode cadastrar em Configurações." }, 500);
+  const anthropic = new Anthropic({ apiKey });
 
   // Conversa da pessoa com esse agente (cria se não existir).
   const { data: conv, error: convErr } = await admin.from("conversations")
@@ -105,7 +114,7 @@ Deno.serve(async (req) => {
       let agentId = chatId as string;
       let answer = "";
       try {
-        if (chatId === "hub") agentId = await routeMessage(text);
+        if (chatId === "hub") agentId = await routeMessage(anthropic, text);
         send({ type: "route", agent: agentId });
         await setStatus(agentId, "work", text.slice(0, 80));
 
