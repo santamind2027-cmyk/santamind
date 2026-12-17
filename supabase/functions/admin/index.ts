@@ -4,6 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ImapFlow } from "npm:imapflow@1";
 import { AIError, cleanBaseURL, type Cred, KEY_NAME, LABEL, listModels, type ModelChoice, pickDefaultModel, type Provider, PROVIDERS } from "../_shared/ai.ts";
+import { DriveError, driveToken, folderIdFrom, folderInfo } from "../_shared/drive.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -245,6 +246,22 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
         state: nonce,
       }).toString();
       return { url: url.toString() };
+    }
+    case "google.folder": {
+      const g = await getSetting("google");
+      const raw = str(body.folder, 400);
+      if (!raw) {
+        delete g.folder_id; delete g.folder_name;
+        await putSetting("google", g);
+        return { ok: true, name: null };
+      }
+      const id = folderIdFrom(raw);
+      if (!id) throw new UserError("Cole o link da pasta do Drive (drive.google.com/drive/folders/...) ou o ID dela.");
+      try {
+        const info = await folderInfo(await driveToken(admin), id);
+        await putSetting("google", { ...g, folder_id: info.id, folder_name: info.name });
+        return { ok: true, name: info.name };
+      } catch (e) { if (e instanceof DriveError) throw new UserError(e.message); throw e; }
     }
     case "google.disconnect": {
       await deleteSecret("google_refresh_token");

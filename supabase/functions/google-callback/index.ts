@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   await admin.from("settings").delete().eq("key", "google_oauth_state");
 
   const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
-  const google = (g?.value ?? {}) as { client_id?: string };
+  const google = (g?.value ?? {}) as { client_id?: string; folder_id?: string; folder_name?: string };
   const { data: secret } = await admin.rpc("secret_get", { p_name: "google_client_secret" });
   if (!google.client_id || !secret) return page("Client ID ou Client Secret não cadastrados.", returnTo, false);
 
@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
 
   await admin.from("settings").upsert({
     key: "google",
-    value: { client_id: google.client_id, connected_email: email, connected_at: new Date().toISOString(), scopes: tok.scope ?? "" },
+    value: { client_id: google.client_id, folder_id: google.folder_id, folder_name: google.folder_name, connected_email: email, connected_at: new Date().toISOString(), scopes: tok.scope ?? "" },
     updated_at: new Date().toISOString(),
   });
   return page(email ? `Conectada como ${email}.` : "Conta conectada.", returnTo, true);

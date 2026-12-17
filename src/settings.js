@@ -111,10 +111,15 @@ async function loadStatus() {
   } else { i.textContent = 'Webmail não configurado.'; i.className = 'status off'; }
 
   const g = $('gstatus'), gg = s.google || {};
-  if (gg.connected_email) { g.textContent = `Conectada como ${gg.connected_email} desde ${when(gg.connected_at)}.`; g.className = 'status on'; }
+  if (gg.connected_email && gg.scopes && !gg.scopes.includes('drive')) { g.textContent = `Conectada como ${gg.connected_email}, mas SEM permissão para o Drive. Clique em Conectar conta Google de novo e marque a caixa do Google Drive.`; g.className = 'status off'; }
+  else if (gg.connected_email) { g.textContent = `Conectada como ${gg.connected_email} desde ${when(gg.connected_at)}.`; g.className = 'status on'; }
   else if (gg.client_id) { g.textContent = 'Credenciais salvas. Falta clicar em Conectar conta Google.'; g.className = 'status off'; }
   else { g.textContent = 'Conta Google não conectada.'; g.className = 'status off'; }
   if (gg.client_id) $('gid').value = gg.client_id;
+  const f = $('fstatus');
+  f.textContent = gg.folder_id ? `Pasta escolhida: ${gg.folder_name || gg.folder_id}.` : 'Nenhuma pasta escolhida: o agente busca no Drive inteiro da conta conectada.';
+  f.className = gg.folder_id ? 'status on' : 'status off';
+  $('ffolder').value = gg.folder_id ? `https://drive.google.com/drive/folders/${gg.folder_id}` : '';
 }
 
 export async function openSettings() {
@@ -208,6 +213,12 @@ export function initSettings(profile) {
   $('gconn').addEventListener('click', async (e) => {
     const r = await run(e.currentTarget, () => api.adminCall('google.connect'));
     if (r?.url) location.href = r.url;
+  });
+  $('fform').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await run(e.submitter, () => api.adminCall('google.folder', { folder: $('ffolder').value }),
+      (x) => x.name ? `Pasta "${x.name}" salva. O agente Docs já pode ler.` : 'Pasta removida: o agente busca no Drive inteiro.');
+    if (r) loadStatus();
   });
   $('gdisc').addEventListener('click', async (e) => {
     const r = await run(e.currentTarget, () => api.adminCall('google.disconnect'), 'Conta Google desconectada.');

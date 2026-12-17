@@ -3,6 +3,7 @@
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AIError, complete, type Cred, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, stream } from "../_shared/ai.ts";
+import { driveContext, DriveError } from "../_shared/drive.ts";
 
 const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs"] as const;
 const HISTORY_LIMIT = 30;
@@ -55,6 +56,21 @@ async function routeMessage(c: ModelChoice, key: Cred, text: string): Promise<st
     [{ role: "user", content: text }], 1024).catch(() => "hub");
   const found = out.toLowerCase().match(/\b(email|social|grupos|dayuse|reservas|docs|hub)\b/);
   return found && ids.includes(found[1]) ? found[1] : "hub";
+}
+
+// Para o agente Docs: busca no Drive e junta os arquivos ao contexto da resposta.
+async function docsContext(text: string): Promise<string> {
+  const head = "\n\n# Google Drive (atualização que vale mais que o aviso de integrações acima)\n";
+  try {
+    const found = await driveContext(admin, text);
+    return head + "Você TEM acesso de leitura ao Google Drive do hotel. A busca abaixo foi feita agora no Drive com base no pedido. " +
+      "Responda usando estes arquivos, cite o nome do arquivo de origem e inclua o link quando ajudar. " +
+      "Se a informação não estiver aqui, diga isso e sugira palavras melhores para buscar. Não invente conteúdo de arquivos.\n\n" + found;
+  } catch (e) {
+    console.error("drive", e);
+    const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
+    return head + `A consulta ao Google Drive falhou agora: ${why} Explique isso à pessoa com essas palavras e não invente arquivos.`;
+  }
 }
 
 async function setStatus(agentId: string, state: "work" | "play", task: string | null) {
@@ -121,8 +137,9 @@ Deno.serve(async (req) => {
         await setStatus(agentId, "work", text.slice(0, 80));
 
         const { data: agent } = await admin.from("agents").select("system_prompt").eq("id", agentId).single();
-        const result = await stream(choice, key,
-          agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.",
+        let system = agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.";
+        if (agentId === "docs") system += await docsContext(text);
+        const result = await stream(choice, key, system,
           history, (t) => { answer += t; send({ type: "delta", text: t }); });
         if (result === "refusal" && !answer) {
           answer = "Não posso ajudar com esse pedido. Tente reformular ou fale com o responsável da área.";

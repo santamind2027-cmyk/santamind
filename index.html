@@ -130,7 +130,7 @@
         <ol class="help steps">
           <li>No <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, ative a <b>Google Drive API</b> e crie um <b>ID do cliente OAuth</b> do tipo Aplicativo da Web.</li>
           <li>Em URIs de redirecionamento autorizados, adicione: <code id="gredir"></code> <button class="btn mini" type="button" id="gcopy">Copiar</button></li>
-          <li>Cole abaixo o Client ID e o Client Secret, salve e clique em Conectar.</li>
+          <li>Cole abaixo o Client ID e o Client Secret, salve e clique em Conectar. Na tela do Google, <b>marque a caixa do Google Drive</b>.</li>
         </ol>
         <form id="gform" class="sform">
           <div class="frow">
@@ -138,6 +138,13 @@
             <label>Client Secret<input id="gsec" type="password" autocomplete="off" placeholder="mantém o atual se vazio"></label>
           </div>
           <div class="brow"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" id="gconn">Conectar conta Google</button><button class="btn" type="button" id="gdisc">Desconectar</button></div>
+        </form>
+        <form id="fform" class="sform">
+          <h4>Pasta do Drive que o agente Docs pode ler</h4>
+          <p class="help">Cole o link da pasta (ou deixe vazio para buscar no Drive inteiro da conta conectada). Subpastas entram também. O agente só lê; não altera nem apaga nada.</p>
+          <p class="status" id="fstatus"></p>
+          <div class="frow"><label>Link da pasta<input id="ffolder" autocomplete="off" placeholder="https://drive.google.com/drive/folders/..."></label></div>
+          <div class="brow"><button class="btn pri" type="submit">Salvar pasta</button></div>
         </form>
       </section>
     </div>
