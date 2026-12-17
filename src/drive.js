@@ -14,7 +14,7 @@ const KIND = {
 const kind = (m) => KIND[m] || (m?.startsWith('image/') ? ['Imagem', '🖼️'] : ['Arquivo', '📎']);
 const when = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '');
 
-let ready = false, cur = '', next = null, items = [], busy = false;
+let ready = false, cur = '', next = null, items = [], busy = false, admin = false, curPath = [];
 
 function draw(append = false) {
   const rows = items.map((f) => {
@@ -37,6 +37,9 @@ async function load(folder = '', append = false) {
     const r = await api.driveCall('browse', { folder, page: append ? next : '' });
     cur = folder; next = r.next;
     const top = r.path[0]?.id;
+    curPath = r.path;
+    // Administrador pode fixar a pasta aberta como a única que o hub usa (só aparece quando o hub ainda vê o Drive inteiro).
+    $('dpin').hidden = !admin || !(r.roots || []).length || r.path.length < 2;
     $('droots').innerHTML = (r.roots || []).map((x) => `<button type="button" class="btn mini${x.id === top ? ' pri' : ''}" data-folder="${esc(x.id)}">${esc(x.name)}</button>`).join('');
     items = append ? items.concat(r.items) : r.items;
     $('dpath').innerHTML = r.path.map((p, i) => i === r.path.length - 1
@@ -64,7 +67,8 @@ async function find(text) {
   finally { busy = false; }
 }
 
-export function openDrive() {
+export function openDrive(isAdmin = false) {
+  admin = isAdmin;
   if (!ready) {
     ready = true;
     const go = (e) => { const b = e.target.closest('[data-folder]'); if (b) load(b.dataset.folder); };
@@ -74,6 +78,14 @@ export function openDrive() {
     $('dsearch').addEventListener('submit', (e) => { e.preventDefault(); find($('dq').value); });
     $('dclear').addEventListener('click', () => { $('dq').value = ''; load(cur); });
     $('dmore').addEventListener('click', () => load(cur, true));
+    $('dpinbtn').addEventListener('click', async (e) => {
+      const f = curPath[curPath.length - 1];
+      if (!f || !confirm(`Usar só a pasta "${f.name}" no hub? A equipe e o agente Docs vão ver apenas ela e as subpastas.`)) return;
+      e.currentTarget.disabled = true;
+      try { const r = await api.adminCall('google.folder', { folder: f.id }); cur = ''; await load(''); $('dmsg').textContent = `Pronto: o hub agora usa só a pasta "${r.name}".`; }
+      catch (err) { $('dmsg').textContent = err.message; }
+      finally { e.currentTarget.disabled = false; }
+    });
   }
   load(cur);
 }

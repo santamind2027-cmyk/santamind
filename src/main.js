@@ -177,7 +177,7 @@ function route() {
   $('officeView').hidden = settings || drive; $('settingsView').hidden = !settings; $('driveView').hidden = !drive;
   $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive); $('goDrive').hidden = DEMO || drive;
   if (settings) openSettings();
-  if (drive) openDrive();
+  if (drive) openDrive(st.isAdmin);
   window.scrollTo(0, 0);
 }
 

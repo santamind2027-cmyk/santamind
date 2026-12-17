@@ -188,3 +188,4 @@ code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;ove
 #dmore{margin-top:12px}
 @media(max-width:600px){.dlist li{grid-template-columns:28px minmax(0,1fr)}.dmeta{grid-column:2}}
 .droots{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.droots:empty{display:none}
+.dpin{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px}.dpin[hidden]{display:none}
