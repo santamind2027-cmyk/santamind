@@ -1,12 +1,13 @@
 // Leitura do Google Drive do hotel (somente leitura), usada pelo agente Docs.
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import * as XLSX from "npm:xlsx@0.18.5";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const FOLDER = "application/vnd.google-apps.folder";
-const MAX_FILE_CHARS = 5000;
-const MAX_TOTAL_CHARS = 12000;
+const MAX_FILE_CHARS = 6000;
+const MAX_TOTAL_CHARS = 14000;
 
 export class DriveError extends Error {}
 
@@ -93,17 +94,91 @@ const STOP = new Set(("para pelo pela pelos pelas como qual quais quem onde quan
   "esse essa esses essas este esta estes estas isso isto aquele aquela favor preciso quero queria gostaria pode poderia " +
   "voce você vocês tem temos ter ser está estão acesse acessar acesso abra abrir veja ver mostre mostrar liste listar " +
   "arquivo arquivos documento documentos pasta pastas drive google hotel santa barbara bárbara agora tudo todos todas " +
-  "mais menos muito muita algum alguma meu minha seu sua uma umas uns com sem dos das nos nas aos que").split(" "));
+  "mais menos muito muita algum alguma meu minha seu sua uma umas uns com sem dos das nos nas aos que " +
+  "consulte consultar quantos quantas quanto chegam chega chegando saem sai hoje amanhã amanha ontem dia dias").split(" "));
+
+const strip = (w: string) => w.normalize("NFD").replace(/\p{M}/gu, "");
 
 function keywords(text: string): string[] {
   const words = text.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]{3,}/gu) ?? [];
-  return [...new Set(words.filter((w) => !STOP.has(w) && !STOP.has(w.normalize("NFD").replace(/\p{M}/gu, ""))))].slice(0, 6);
+  return [...new Set(words.filter((w) => !STOP.has(w) && !STOP.has(strip(w)) && !MONTHS.includes(strip(w).toUpperCase())))].slice(0, 6);
+}
+
+/* ---------- datas: "hoje", "amanhã", "18/12", nomes de meses ---------- */
+const MONTHS = ["JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+type Day = { d: number; m: number; y: number };
+
+// Data de hoje no horário de Brasília.
+export function todaySP(now = new Date()): Day {
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now).split("-").map(Number);
+  return { d, m, y };
+}
+const addDays = (t: Day, n: number): Day => {
+  const x = new Date(Date.UTC(t.y, t.m - 1, t.d + n));
+  return { d: x.getUTCDate(), m: x.getUTCMonth() + 1, y: x.getUTCFullYear() };
+};
+
+function datesIn(message: string, today: Day): Day[] {
+  const t = strip(message.toLowerCase());
+  const out: Day[] = [];
+  if (/depois de amanha/.test(t)) out.push(addDays(today, 2));
+  else if (/amanha/.test(t)) out.push(addDays(today, 1));
+  if (/\bhoje\b/.test(t)) out.push(today);
+  if (/\bontem\b/.test(t)) out.push(addDays(today, -1));
+  for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g)) {
+    const d = +m[1], mo = +m[2];
+    if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
+    let y = m[3] ? +m[3] : today.y;
+    if (y < 100) y += 2000;
+    out.push({ d, m: mo, y });
+  }
+  return out.slice(0, 4);
+}
+
+function monthsIn(message: string, dates: Day[]): { name: string; y?: number }[] {
+  const t = strip(message.toUpperCase());
+  const list: { name: string; y?: number }[] = dates.map((x) => ({ name: MONTHS[x.m - 1], y: x.y }));
+  for (const name of MONTHS) if (new RegExp(`\\b${name}\\b`).test(t)) list.push({ name, y: +(t.match(new RegExp(`${name}\\D{0,4}(20\\d\\d)`))?.[1] ?? 0) || undefined });
+  return list;
+}
+
+// Formas comuns de escrever a data numa planilha.
+function dateForms(x: Day): string[] {
+  const dd = String(x.d).padStart(2, "0"), mm = String(x.m).padStart(2, "0"), yy = String(x.y).slice(2);
+  return [`${dd}/${mm}/${x.y}`, `${dd}/${mm}/${yy}`, `${x.d}/${x.m}/${x.y}`, `${x.y}-${mm}-${dd}`, `${dd}/${mm}`, `${dd}-${mm}`, `${dd}.${mm}`];
+}
+
+/* ---------- leitura de planilhas (Planilhas Google e .xlsx/.xls) ---------- */
+const XLSX_MIME = /spreadsheetml|ms-excel/;
+const GSHEET = "application/vnd.google-apps.spreadsheet";
+
+function workbookText(buf: ArrayBuffer): string {
+  const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
+  const parts: string[] = [];
+  for (const name of wb.SheetNames) {
+    const ws = wb.Sheets[name];
+    // Datas no formato brasileiro, para a IA e o filtro por dia entenderem.
+    for (const k of Object.keys(ws)) {
+      const c = ws[k] as { t?: string; v?: unknown; w?: string };
+      if (k[0] !== "!" && c?.t === "d" && c.v instanceof Date) {
+        const v = c.v as Date;
+        c.w = `${String(v.getUTCDate()).padStart(2, "0")}/${String(v.getUTCMonth() + 1).padStart(2, "0")}/${v.getUTCFullYear()}`;
+      }
+    }
+    const csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false }).replace(/,+$/gm, "").trim();
+    if (csv) parts.push(`### Aba: ${name}\n${csv}`);
+  }
+  return parts.join("\n\n");
 }
 
 async function readText(token: string, f: DriveFile): Promise<string | null> {
+  if (f.mimeType === GSHEET) {
+    const res = await api(token, `/files/${f.id}/export`, { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    return workbookText(await res.arrayBuffer());
+  }
+  if (XLSX_MIME.test(f.mimeType)) return workbookText(await (await api(token, `/files/${f.id}`, { alt: "media" })).arrayBuffer());
   const exportAs: Record<string, string> = {
     "application/vnd.google-apps.document": "text/plain",
-    "application/vnd.google-apps.spreadsheet": "text/csv",
     "application/vnd.google-apps.presentation": "text/plain",
   };
   let res: Response;
@@ -113,7 +188,25 @@ async function readText(token: string, f: DriveFile): Promise<string | null> {
   return (await res.text()).replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-// Monta o trecho de contexto que vai para o agente: lista de arquivos achados e o conteúdo dos principais.
+// Com datas no pedido, manda só o cabeçalho de cada aba e as linhas daquele(s) dia(s).
+function onlyDates(text: string, dates: Day[]): { text: string; hits: number } {
+  if (!dates.length) return { text, hits: -1 };
+  const forms = dates.flatMap(dateForms);
+  const re = new RegExp(`(^|[^\\d])(${forms.map((x) => x.replace(/[.]/g, "\\.")).join("|")})(?!\\d)`);
+  let hits = 0;
+  const out = text.split("\n### ").map((block, i) => {
+    const lines = (i ? "### " + block : block).split("\n");
+    const head = lines.slice(0, 4).filter((l) => !/\d{1,2}[/.-]\d{1,2}/.test(l)); // título e cabeçalho, sem linhas de dados
+    const rows = lines.filter((l) => re.test(l));
+    hits += rows.length;
+    return rows.length ? [...head, ...rows].join("\n") : "";
+  }).filter(Boolean);
+  return { text: out.join("\n\n"), hits };
+}
+
+const fmtDay = (x: Day) => `${String(x.d).padStart(2, "0")}/${String(x.m).padStart(2, "0")}/${x.y}`;
+
+// Monta o trecho de contexto que vai para o agente: arquivos da pasta, os escolhidos e o conteúdo útil deles.
 export async function driveContext(admin: SupabaseClient, message: string): Promise<string> {
   const token = await driveToken(admin);
   const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
@@ -124,36 +217,57 @@ export async function driveContext(admin: SupabaseClient, message: string): Prom
     const tree = await folderTree(token, folder.folder_id);
     scope.push(`(${tree.map((id) => `'${q(id)}' in parents`).join(" or ")})`);
   }
-  const base = { fields: FIELDS, includeItemsFromAllDrives: "true", corpora: "allDrives", pageSize: "10" };
-
-  const words = keywords(message);
-  let files: DriveFile[] = [];
-  if (words.length) {
-    const match = words.map((w) => `name contains '${q(w)}' or fullText contains '${q(w)}'`).join(" or ");
-    const res = await api(token, "/files", { ...base, q: `${scope.join(" and ")} and (${match})` });
-    files = (await res.json()).files ?? [];
-  }
-  const searched = files.length > 0;
-  if (!searched) {
-    const res = await api(token, "/files", { ...base, q: scope.join(" and "), orderBy: "modifiedTime desc" });
-    files = (await res.json()).files ?? [];
-  }
-
+  const base = { fields: FIELDS, includeItemsFromAllDrives: "true", corpora: "allDrives" };
   const where = folder.folder_id ? `na pasta "${folder.folder_name ?? folder.folder_id}" do Google Drive (e subpastas)` : "no Google Drive conectado";
-  if (!files.length) return `Busca ${where}: nenhum arquivo encontrado.`;
 
-  const lines = files.map((f, i) => `${i + 1}. ${f.name} (${f.mimeType.replace("application/vnd.google-apps.", "Google ")}, alterado em ${f.modifiedTime?.slice(0, 10) ?? "?"}) ${f.webViewLink ?? ""}`);
-  let out = `${searched ? `Arquivos encontrados ${where} para as palavras: ${words.join(", ")}` : `Nenhum arquivo bateu com o pedido; estes são os mais recentes ${where}`}:\n${lines.join("\n")}`;
+  const today = todaySP();
+  const dates = datesIn(message, today);
+  const months = monthsIn(message, dates);
+
+  // Com pasta escolhida: lista tudo (só nomes), para a IA saber o que existe.
+  let all: DriveFile[] = [];
+  if (folder.folder_id) {
+    all = (await (await api(token, "/files", { ...base, q: scope.join(" and "), pageSize: "200", orderBy: "modifiedTime desc" })).json()).files ?? [];
+  }
+
+  // 1) Planilha do mês pedido (ex.: "DEZEMBRO 2026"); 2) palavras do pedido; 3) mais recentes.
+  const picked: DriveFile[] = [];
+  const add = (f?: DriveFile) => { if (f && !picked.some((p) => p.id === f.id)) picked.push(f); };
+  const byName = (f: DriveFile) => strip(f.name.toUpperCase());
+  for (const m of months) {
+    const pool = all.length ? all : (await (await api(token, "/files", { ...base, q: `${scope.join(" and ")} and name contains '${m.name === "MARCO" ? "MAR" : m.name}'`, pageSize: "20" })).json()).files ?? [];
+    const sameMonth = pool.filter((f: DriveFile) => byName(f).includes(m.name));
+    add(sameMonth.find((f: DriveFile) => m.y && byName(f).includes(String(m.y))) ?? sameMonth[0]);
+  }
+  const words = keywords(message);
+  if (words.length && picked.length < 3) {
+    const match = words.map((w) => `name contains '${q(w)}' or fullText contains '${q(w)}'`).join(" or ");
+    const found: DriveFile[] = (await (await api(token, "/files", { ...base, q: `${scope.join(" and ")} and (${match})`, pageSize: "10" })).json()).files ?? [];
+    found.forEach(add);
+  }
+  if (!picked.length) {
+    const recent = all.length ? all : (await (await api(token, "/files", { ...base, q: scope.join(" and "), orderBy: "modifiedTime desc", pageSize: "10" })).json()).files ?? [];
+    recent.slice(0, 2).forEach(add);
+  }
+
+  const list = (all.length ? all : picked).slice(0, 80);
+  if (!list.length) return `Busca ${where}: nenhum arquivo encontrado.`;
+  let out = `Arquivos ${where} (${list.length}${all.length > 80 ? " de " + all.length : ""}):\n` +
+    list.map((f) => `- ${f.name} (alterado em ${f.modifiedTime?.slice(0, 10) ?? "?"})`).join("\n");
+  if (dates.length) out += `\n\nDatas do pedido: ${dates.map(fmtDay).join(", ")}.`;
 
   let total = 0;
-  for (const f of files.slice(0, 3)) {
+  for (const f of picked.slice(0, 3)) {
     if (total >= MAX_TOTAL_CHARS) break;
     try {
-      const text = await readText(token, f);
-      if (text === null) { out += `\n\n--- ${f.name}: conteúdo não lido (formato ${f.mimeType}; só Google Docs, Planilhas, Apresentações e arquivos de texto são lidos por enquanto).`; continue; }
-      const cut = text.slice(0, Math.min(MAX_FILE_CHARS, MAX_TOTAL_CHARS - total));
+      const raw = await readText(token, f);
+      if (raw === null) { out += `\n\n--- ${f.name}: conteúdo não lido (formato ${f.mimeType}; PDF e Word ainda não são lidos).`; continue; }
+      const { text, hits } = onlyDates(raw, dates);
+      if (hits === 0) { out += `\n\n--- ${f.name} (${f.webViewLink ?? ""}): nenhuma linha com ${dates.map(fmtDay).join(" ou ")}.`; continue; }
+      const room = Math.min(hits > 0 ? MAX_FILE_CHARS * 2 : MAX_FILE_CHARS, MAX_TOTAL_CHARS - total);
+      const cut = text.slice(0, room);
       total += cut.length;
-      out += `\n\n--- Conteúdo de "${f.name}"${cut.length < text.length ? " (trecho inicial)" : ""}:\n${cut}`;
+      out += `\n\n--- ${hits > 0 ? `Linhas de ${dates.map(fmtDay).join(", ")} em` : "Conteúdo de"} "${f.name}" (${f.webViewLink ?? ""})${cut.length < text.length ? " (cortado por tamanho)" : ""}:\n${cut}`;
     } catch (e) {
       out += `\n\n--- ${f.name}: não consegui ler (${(e as Error).message}).`;
     }

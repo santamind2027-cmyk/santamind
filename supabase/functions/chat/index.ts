@@ -96,6 +96,14 @@ async function streamWithRetry(ai: AiSettings, choice: ModelChoice, key: Cred, s
   }
 }
 
+// Data e hora de Brasília, para a IA entender "hoje", "amanhã" etc.
+function nowLine(): string {
+  const now = new Date();
+  const fmt = (d: Date) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+  const hour = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(now);
+  return `\n\nAgora é ${fmt(now)}, ${hour} (horário de Brasília). Amanhã é ${fmt(new Date(now.getTime() + 86400000))}.`;
+}
+
 // Para o agente Docs: busca no Drive e junta os arquivos ao contexto da resposta.
 async function docsContext(text: string): Promise<string> {
   const head = "\n\n# Google Drive (atualização que vale mais que o aviso de integrações acima)\n";
@@ -175,7 +183,7 @@ Deno.serve(async (req) => {
         await setStatus(agentId, "work", text.slice(0, 80));
 
         const { data: agent } = await admin.from("agents").select("system_prompt").eq("id", agentId).single();
-        let system = agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.";
+        let system = (agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.") + nowLine();
         if (agentId === "docs") system += await docsContext(text);
         const result = await streamWithRetry(ai, choice, key, system,
           history, (t) => { answer += t; send({ type: "delta", text: t }); });
