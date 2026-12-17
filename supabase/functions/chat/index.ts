@@ -58,6 +58,40 @@ async function routeMessage(c: ModelChoice, key: Cred, text: string): Promise<st
   return found && ids.includes(found[1]) ? found[1] : "hub";
 }
 
+// Ordem de tentativa quando a chave (ex.: serviço intermediário) não libera o modelo escolhido.
+const CLAUDE_TRY = ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-4-8", "claude-fable-5-1", "claude-fable-5", "claude-haiku-5-5"];
+const blocked = (e: unknown) => e instanceof AIError && (e.status === 403 || e.status === 404);
+
+// Guarda o modelo que funcionou no lugar dos que a chave recusou, para não tentar de novo a cada mensagem.
+async function rememberModel(failed: string[], model: string) {
+  const fresh = await aiSettings();
+  const swap = (c?: ModelChoice) => c && c.provider === "anthropic" && failed.includes(c.model) ? { ...c, model } : c;
+  fresh.default = swap(fresh.default) ?? (fresh.default ? fresh.default : { provider: "anthropic", model });
+  for (const k of Object.keys(fresh.agents ?? {})) fresh.agents![k] = swap(fresh.agents![k]);
+  await admin.from("settings").update({ value: fresh, updated_at: new Date().toISOString() }).eq("key", "ai");
+}
+
+async function streamWithRetry(ai: AiSettings, choice: ModelChoice, key: Cred, system: string, history: Msg[], onDelta: (t: string) => void) {
+  try { return await stream(choice, key, system, history, onDelta); }
+  catch (e) {
+    if (choice.provider !== "anthropic" || !blocked(e)) throw e;
+    const tried = [choice.model];
+    let last = e as AIError;
+    const available = ai.models?.anthropic ?? [];
+    for (const m of CLAUDE_TRY.filter((x) => x !== choice.model && (!available.length || available.includes(x))).slice(0, 6)) {
+      try {
+        const r = await stream({ ...choice, model: m }, key, system, history, onDelta);
+        await rememberModel(tried, m).catch((err) => console.error("remember", err));
+        return r;
+      } catch (e2) {
+        if (!blocked(e2)) throw e2;
+        tried.push(m); last = e2 as AIError;
+      }
+    }
+    throw new AIError("anthropic", `${last.message} Tentei: ${tried.join(", ")}. Confira no painel do serviço quais modelos e saldo o seu plano tem, e escolha o modelo certo em Configurações > Inteligência artificial.`, 403);
+  }
+}
+
 // Para o agente Docs: busca no Drive e junta os arquivos ao contexto da resposta.
 async function docsContext(text: string): Promise<string> {
   const head = "\n\n# Google Drive (atualização que vale mais que o aviso de integrações acima)\n";
@@ -139,7 +173,7 @@ Deno.serve(async (req) => {
         const { data: agent } = await admin.from("agents").select("system_prompt").eq("id", agentId).single();
         let system = agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.";
         if (agentId === "docs") system += await docsContext(text);
-        const result = await stream(choice, key, system,
+        const result = await streamWithRetry(ai, choice, key, system,
           history, (t) => { answer += t; send({ type: "delta", text: t }); });
         if (result === "refusal" && !answer) {
           answer = "Não posso ajudar com esse pedido. Tente reformular ou fale com o responsável da área.";

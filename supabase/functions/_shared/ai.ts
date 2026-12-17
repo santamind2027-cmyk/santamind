@@ -54,9 +54,16 @@ async function httpError(p: Provider, res: Response): Promise<never> {
   throw new AIError(p, `${LABEL[p]} respondeu com erro ${res.status}${detail ? `: ${String(detail).slice(0, 200)}` : ""}.`, res.status);
 }
 
+// Texto do erro devolvido pelo servidor (útil com serviços intermediários, que explicam o motivo ali).
+function detail(e: InstanceType<typeof Anthropic.APIError>): string {
+  const body = e.error as { error?: { message?: string }; message?: string } | undefined;
+  const msg = body?.error?.message ?? body?.message ?? "";
+  return msg ? ` (${String(msg).slice(0, 160)})` : "";
+}
+
 function anthropicError(e: unknown): never {
   if (e instanceof Anthropic.AuthenticationError) throw new AIError("anthropic", "Claude: chave recusada.", 401);
-  if (e instanceof Anthropic.PermissionDeniedError) throw new AIError("anthropic", "Claude: a chave não tem permissão para esse modelo.", 403);
+  if (e instanceof Anthropic.PermissionDeniedError) throw new AIError("anthropic", `Claude: a chave não tem permissão para esse modelo${detail(e)}.`, 403);
   if (e instanceof Anthropic.RateLimitError) throw new AIError("anthropic", "Claude: limite de uso atingido. Tente em alguns segundos.", 429);
   if (e instanceof Anthropic.NotFoundError) throw new AIError("anthropic", "Claude: modelo ou endereço não encontrado.", 404);
   if (e instanceof Anthropic.APIConnectionError) throw new AIError("anthropic", "Claude: não consegui conectar ao endereço da API.");
