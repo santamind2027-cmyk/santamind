@@ -5,8 +5,8 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 const DRIVE = "https://www.googleapis.com/drive/v3";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const FOLDER = "application/vnd.google-apps.folder";
-const MAX_FILE_CHARS = 12000;
-const MAX_TOTAL_CHARS = 36000;
+const MAX_FILE_CHARS = 5000;
+const MAX_TOTAL_CHARS = 12000;
 
 export class DriveError extends Error {}
 
@@ -124,7 +124,7 @@ export async function driveContext(admin: SupabaseClient, message: string): Prom
     const tree = await folderTree(token, folder.folder_id);
     scope.push(`(${tree.map((id) => `'${q(id)}' in parents`).join(" or ")})`);
   }
-  const base = { fields: FIELDS, includeItemsFromAllDrives: "true", corpora: "allDrives", pageSize: "15" };
+  const base = { fields: FIELDS, includeItemsFromAllDrives: "true", corpora: "allDrives", pageSize: "10" };
 
   const words = keywords(message);
   let files: DriveFile[] = [];
@@ -146,7 +146,7 @@ export async function driveContext(admin: SupabaseClient, message: string): Prom
   let out = `${searched ? `Arquivos encontrados ${where} para as palavras: ${words.join(", ")}` : `Nenhum arquivo bateu com o pedido; estes são os mais recentes ${where}`}:\n${lines.join("\n")}`;
 
   let total = 0;
-  for (const f of files.slice(0, 5)) {
+  for (const f of files.slice(0, 3)) {
     if (total >= MAX_TOTAL_CHARS) break;
     try {
       const text = await readText(token, f);

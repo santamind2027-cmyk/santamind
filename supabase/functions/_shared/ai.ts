@@ -34,7 +34,13 @@ export const KEY_NAME: Record<Provider, string> = {
   google: "google_ai_key",
   openai: "openai_api_key",
 };
-export const FALLBACK_CHOICE: ModelChoice = { provider: "anthropic", model: "claude-opus-5-5" };
+export const FALLBACK_CHOICE: ModelChoice = { provider: "anthropic", model: "claude-sonnet-5-5" };
+
+// Modelos Claude que aceitam "effort": no chat do hotel usamos "low", que pensa menos e gasta bem menos.
+const EFFORT_OK = /^claude-(fable|mythos|opus-5|opus-4-[5-8]|sonnet-5|haiku-5)/;
+
+// Saldo ou créditos acabaram no serviço: não adianta tentar outro modelo.
+export const NO_BALANCE = /saldo|balance|cr[eé]dito|credit|quota|billing|insufficient.?funds/i;
 
 // Modelos Claude que aceitam o reserva automático do servidor quando há recusa por política.
 const CLAUDE_FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-5"]);
@@ -77,7 +83,7 @@ const NOT_CHAT = /(tts|transcribe|image|robotics|computer-use|nano-banana|custom
 // Modelo sugerido quando ninguém escolheu ainda.
 export function pickDefaultModel(p: Provider, models: string[] = []): string {
   const prefer: Record<Provider, string[]> = {
-    anthropic: ["claude-opus-5-5"],
+    anthropic: ["claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-opus-5-5"],
     google: ["gemini-pro-latest", "gemini-flash-latest"],
     openai: [],
   };
@@ -93,12 +99,9 @@ export async function listModels(p: Provider, cred: Cred): Promise<string[]> {
       for await (const m of claudeClient(cred).models.list({ limit: 100 })) ids.push(m.id);
       return ids.length ? ids : CLAUDE_KNOWN;
     } catch (e) {
-      // Serviço intermediário sem lista de modelos: testa a chave com uma mensagem mínima.
+      // Serviço intermediário sem lista de modelos: usa a lista conhecida (sem gastar uma mensagem de teste).
       if (cred.baseURL && !(e instanceof Anthropic.AuthenticationError) && !(e instanceof Anthropic.PermissionDeniedError)) {
-        try {
-          await claudeClient(cred).messages.create({ model: CLAUDE_KNOWN[0], max_tokens: 16, messages: [{ role: "user", content: "ok" }] });
-          return CLAUDE_KNOWN;
-        } catch (e2) { anthropicError(e2); }
+        return CLAUDE_KNOWN;
       }
       anthropicError(e);
     }
@@ -132,7 +135,7 @@ export async function complete(c: ModelChoice, key: Cred, system: string, messag
 // Resposta aos poucos: chama onDelta a cada trecho de texto. Devolve "refusal" se a IA recusar.
 export async function stream(
   c: ModelChoice, cred: Cred, system: string, messages: Msg[],
-  onDelta: (text: string) => void, maxTokens = 16000,
+  onDelta: (text: string) => void, maxTokens = 4000,
 ): Promise<"ok" | "refusal"> {
   if (c.provider === "anthropic") {
     try {
@@ -144,6 +147,7 @@ export async function stream(
         max_tokens: maxTokens,
         system,
         messages,
+        ...(EFFORT_OK.test(c.model) ? { output_config: { effort: "low" as const } } : {}),
         ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       });
       for await (const ev of s) {

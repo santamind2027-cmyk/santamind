@@ -2,11 +2,11 @@
 // chama a IA configurada para esse agente (Claude, Gemini ou OpenAI) e devolve a resposta
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { AIError, complete, type Cred, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, stream } from "../_shared/ai.ts";
+import { AIError, type Cred, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
 import { driveContext, DriveError } from "../_shared/drive.ts";
 
 const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs"] as const;
-const HISTORY_LIMIT = 30;
+const HISTORY_LIMIT = 12; // mensagens anteriores enviadas à IA (menos histórico = menos custo)
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -44,18 +44,19 @@ function defaultChoice(ai: AiSettings): ModelChoice {
 }
 const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[agentId] ?? defaultChoice(ai);
 
-// Na central, decide qual agente deve responder.
-async function routeMessage(c: ModelChoice, key: Cred, text: string): Promise<string> {
-  const ids = [...AGENT_IDS, "hub"];
-  const out = await complete(c, key,
-    "Você encaminha pedidos da equipe do Hotel Santa Bárbara para um agente. Responda SOMENTE com um destes ids, sem mais nada: " +
-    "email (emails e caixa de entrada), social (redes sociais, comentários, directs), " +
-    "grupos (grupos, eventos, orçamentos, casamentos, retiros), dayuse (Day Use, vagas e agenda do dia), " +
-    "reservas (reservas, pagamentos, extrato, PMS), docs (documentos, políticas, contratos, Drive), " +
-    "hub (dúvidas gerais ou nenhum dos anteriores).",
-    [{ role: "user", content: text }], 1024).catch(() => "hub");
-  const found = out.toLowerCase().match(/\b(email|social|grupos|dayuse|reservas|docs|hub)\b/);
-  return found && ids.includes(found[1]) ? found[1] : "hub";
+// Na central, escolhe o agente por palavras-chave, sem gastar uma chamada de IA.
+// Sem palavra clara, a própria Santa Mind responde.
+const ROUTES: [string, RegExp][] = [
+  ["dayuse", /day ?use|diária de dia|piscina|vagas? (de )?hoje/],
+  ["grupos", /grupo|evento|casamento|retiro|excurs|or[cç]amento|confraterniza|rooming/],
+  ["reservas", /reserva|check-?in|check-?out|pms|pagamento|extrato|pix|boleto|tarif/],
+  ["email", /e-?mail|caixa de entrada|webmail|inbox/],
+  ["social", /instagram|facebook|rede social|redes sociais|coment[aá]rio|direct|whatsapp|post/],
+  ["docs", /drive|documento|arquivo|pasta|pol[ií]tica|contrato|modelo de|planilha|regulamento/],
+];
+function routeMessage(text: string): string {
+  const t = text.toLowerCase();
+  return ROUTES.find(([, re]) => re.test(t))?.[0] ?? "hub";
 }
 
 // Ordem de tentativa quando a chave (ex.: serviço intermediário) não libera o modelo escolhido.
@@ -75,16 +76,19 @@ async function streamWithRetry(ai: AiSettings, choice: ModelChoice, key: Cred, s
   try { return await stream(choice, key, system, history, onDelta); }
   catch (e) {
     if (choice.provider !== "anthropic" || !blocked(e)) throw e;
+    if (NO_BALANCE.test((e as AIError).message)) {
+      throw new AIError("anthropic", "Claude: o saldo da chave acabou. Recarregue os créditos no painel do serviço da API ou escolha outra IA em Configurações.", 402);
+    }
     const tried = [choice.model];
     let last = e as AIError;
     const available = ai.models?.anthropic ?? [];
-    for (const m of CLAUDE_TRY.filter((x) => x !== choice.model && (!available.length || available.includes(x))).slice(0, 6)) {
+    for (const m of CLAUDE_TRY.filter((x) => x !== choice.model && (!available.length || available.includes(x))).slice(0, 3)) {
       try {
         const r = await stream({ ...choice, model: m }, key, system, history, onDelta);
         await rememberModel(tried, m).catch((err) => console.error("remember", err));
         return r;
       } catch (e2) {
-        if (!blocked(e2)) throw e2;
+        if (!blocked(e2) || NO_BALANCE.test((e2 as AIError).message)) throw e2;
         tried.push(m); last = e2 as AIError;
       }
     }
@@ -163,7 +167,7 @@ Deno.serve(async (req) => {
       let agentId = chatId as string;
       let answer = "";
       try {
-        if (chatId === "hub") agentId = await routeMessage(first, firstKey, text);
+        if (chatId === "hub") agentId = routeMessage(text);
         const choice = choiceFor(ai, agentId);
         const key = choice.provider === first.provider ? firstKey : await keyFor(ai, choice);
         if (!key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada.`);
