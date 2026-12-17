@@ -38,6 +38,7 @@
   <div class="hstat" aria-live="polite">
     <span class="who-am-i" id="me"></span>
     <a class="btn lnk" id="goOffice" href="#escritorio" hidden>Escritório</a>
+    <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
     <button class="btn" id="logout" type="button">Sair</button>
     <span class="pill pw"><span class="dot"></span><span id="nWork">0 trabalhando</span></span>
@@ -69,6 +70,21 @@
     <p class="note" id="note">As respostas são sugestões da IA. A equipe revisa antes de agir.</p>
   </aside>
 </main>
+<section id="driveView" class="settings" hidden aria-label="Google Drive">
+  <div class="shead"><h2>Google Drive</h2><p>Navegue e busque arquivos do hotel direto no Drive. Esta tela não usa IA, então não gasta crédito.</p></div>
+  <div class="spanel">
+    <form id="dsearch" class="dbar" role="search">
+      <input id="dq" type="search" placeholder="Buscar por nome ou conteúdo…" aria-label="Buscar no Drive">
+      <button class="btn pri" type="submit">Buscar</button>
+      <button class="btn" type="button" id="dclear" hidden>Limpar</button>
+    </form>
+    <nav id="dpath" class="dpath" aria-label="Caminho"></nav>
+    <p id="dmsg" class="help" aria-live="polite"></p>
+    <ul id="dlist" class="dlist"></ul>
+    <button class="btn" type="button" id="dmore" hidden>Carregar mais</button>
+  </div>
+</section>
+
 <section id="settingsView" class="settings" hidden aria-label="Configurações">
   <div class="shead"><h2>Configurações</h2><p>Só administradores veem esta tela. Senhas e chaves ficam guardadas no cofre do Supabase e não aparecem de novo depois de salvas.</p></div>
   <div class="sgrid">

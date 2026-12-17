@@ -1,0 +1,35 @@
+// Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
+// Não chama nenhuma IA, então não gasta crédito. Qualquer pessoa ativa da equipe pode usar (somente leitura).
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { browse, DriveError, search } from "../_shared/drive.ts";
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Use POST" }, 405);
+
+  const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
+  const { data: auth } = await admin.auth.getUser(token);
+  if (!auth?.user) return json({ error: "Faça login." }, 401);
+  const { data: profile } = await admin.from("profiles").select("active").eq("id", auth.user.id).maybeSingle();
+  if (profile && !profile.active) return json({ error: "Seu acesso está desativado." }, 403);
+
+  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  try {
+    if (body.action === "search") return json(await search(admin, str(body.q, 100)));
+    return json(await browse(admin, str(body.folder, 100) || undefined, str(body.page, 500) || undefined));
+  } catch (e) {
+    if (e instanceof DriveError) return json({ error: e.message }, 400);
+    console.error(e);
+    return json({ error: "Erro inesperado ao consultar o Drive." }, 500);
+  }
+});

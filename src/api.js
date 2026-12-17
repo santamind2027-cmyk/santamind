@@ -99,3 +99,16 @@ export async function adminCall(action, payload = {}) {
 }
 
 export const FUNCTIONS_URL = URL ? `${URL}/functions/v1` : '';
+
+// Aba Drive: navegação direta no Google Drive (não usa IA).
+export async function driveCall(action, payload = {}) {
+  const { data } = await sb.auth.getSession();
+  const res = await fetch(`${URL}/functions/v1/drive`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}`, apikey: KEY },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
+  return body;
+}

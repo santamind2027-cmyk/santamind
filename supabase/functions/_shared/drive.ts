@@ -37,7 +37,7 @@ export async function driveToken(admin: SupabaseClient): Promise<string> {
   return tok.access_token;
 }
 
-async function api(token: string, path: string, params: Record<string, string> = {}) {
+export async function api(token: string, path: string, params: Record<string, string> = {}) {
   const url = new URL(`${DRIVE}${path}`);
   url.search = new URLSearchParams({ supportsAllDrives: "true", ...params }).toString();
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
@@ -77,7 +77,7 @@ export async function folderInfo(token: string, id: string): Promise<{ id: strin
 }
 
 // A pasta escolhida e as subpastas dela (até um limite, para a busca não ficar lenta).
-async function folderTree(token: string, root: string, max = 40): Promise<string[]> {
+export async function folderTree(token: string, root: string, max = 40): Promise<string[]> {
   const all = [root];
   for (let i = 0; i < all.length && all.length < max; i++) {
     const res = await api(token, "/files", {
@@ -159,4 +159,62 @@ export async function driveContext(admin: SupabaseClient, message: string): Prom
     }
   }
   return out;
+}
+
+/* ---------- navegação direta (aba Drive do hub, sem IA) ---------- */
+type Item = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string; iconLink?: string; size?: string };
+const ITEM_FIELDS = "nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,iconLink,size)";
+
+async function rootOf(admin: SupabaseClient, token: string): Promise<{ id: string; name: string; limited: boolean }> {
+  const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
+  const v = (g?.value ?? {}) as { folder_id?: string; folder_name?: string };
+  if (v.folder_id) return { id: v.folder_id, name: v.folder_name ?? "Pasta do hotel", limited: true };
+  const r = await (await api(token, "/files/root", { fields: "id" })).json();
+  return { id: r.id, name: "Meu Drive", limited: false };
+}
+
+// Caminho da pasta até a raiz permitida; recusa pastas fora dela.
+async function pathTo(token: string, root: { id: string; name: string }, id: string) {
+  const path: { id: string; name: string }[] = [];
+  let cur = id;
+  for (let i = 0; i < 20; i++) {
+    if (cur === root.id) return [{ id: root.id, name: root.name }, ...path.reverse()];
+    const f = await (await api(token, `/files/${encodeURIComponent(cur)}`, { fields: "id,name,mimeType,parents" })).json();
+    if (f.mimeType !== FOLDER) throw new DriveError("Isso não é uma pasta.");
+    path.push({ id: f.id, name: f.name });
+    if (!f.parents?.length) break;
+    cur = f.parents[0];
+  }
+  throw new DriveError("Essa pasta fica fora da pasta liberada para o hub.");
+}
+
+export async function browse(admin: SupabaseClient, folderId?: string, pageToken?: string) {
+  const token = await driveToken(admin);
+  const root = await rootOf(admin, token);
+  const id = folderId || root.id;
+  const path = await pathTo(token, root, id);
+  const params: Record<string, string> = {
+    q: `'${q(id)}' in parents and trashed = false`, fields: ITEM_FIELDS, pageSize: "200",
+    orderBy: "folder,name_natural", includeItemsFromAllDrives: "true", corpora: "allDrives",
+  };
+  if (pageToken) params.pageToken = pageToken;
+  const data = await (await api(token, "/files", params)).json();
+  const items: Item[] = data.files ?? [];
+  return { path, items, next: data.nextPageToken ?? null };
+}
+
+export async function search(admin: SupabaseClient, text: string) {
+  const token = await driveToken(admin);
+  const root = await rootOf(admin, token);
+  const t = q(text.trim().slice(0, 100));
+  if (!t) return { items: [] };
+  const parts = [`trashed = false`, `(name contains '${t}' or fullText contains '${t}')`];
+  if (root.limited) {
+    const tree = await folderTree(token, root.id, 60);
+    parts.push(`(${tree.map((x) => `'${q(x)}' in parents`).join(" or ")})`);
+  }
+  const data = await (await api(token, "/files", {
+    q: parts.join(" and "), fields: ITEM_FIELDS, pageSize: "50", includeItemsFromAllDrives: "true", corpora: "allDrives",
+  })).json();
+  return { items: (data.files ?? []) as Item[] };
 }

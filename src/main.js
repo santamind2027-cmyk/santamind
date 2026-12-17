@@ -4,6 +4,7 @@ import { head, body } from './chars.js';
 import { scene } from './scene.js';
 import * as api from './api.js';
 import { initSettings, openSettings } from './settings.js';
+import { openDrive } from './drive.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -170,11 +171,13 @@ function route() {
   const h = location.hash.slice(1);
   const logged = DEMO || st.user;
   const settings = h === 'configuracoes' && st.isAdmin;
-  const inApp = logged && (h === 'escritorio' || settings);
+  const drive = h === 'drive' && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = !!settings; $('settingsView').hidden = !settings;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !settings;
+  $('officeView').hidden = settings || drive; $('settingsView').hidden = !settings; $('driveView').hidden = !drive;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive); $('goDrive').hidden = DEMO || drive;
   if (settings) openSettings();
+  if (drive) openDrive();
   window.scrollTo(0, 0);
 }
 
@@ -195,7 +198,7 @@ async function enterApp(user) {
     api.watchStatus(applyStatus);
   }
   AG.forEach((a) => place(a, false));
-  if (location.hash !== '#configuracoes' || !st.isAdmin) location.hash = 'escritorio';
+  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive')) location.hash = 'escritorio';
   route();
   select(st.sel);
 }
