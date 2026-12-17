@@ -41,6 +41,19 @@ function anthropicError(e: unknown): never {
   throw e;
 }
 
+// Modelos que não servem para conversa em texto (voz, imagem, transcrição etc.).
+const NOT_CHAT = /(tts|transcribe|image|robotics|computer-use|nano-banana|customtools|embedding|live|audio|realtime|search)/;
+
+// Modelo sugerido quando ninguém escolheu ainda.
+export function pickDefaultModel(p: Provider, models: string[] = []): string {
+  const prefer: Record<Provider, string[]> = {
+    anthropic: ["claude-opus-5-5"],
+    google: ["gemini-pro-latest", "gemini-flash-latest"],
+    openai: [],
+  };
+  return prefer[p].find((m) => models.includes(m)) ?? models[0] ?? (p === "anthropic" ? "claude-opus-5-5" : "");
+}
+
 // Lista os modelos de conversa que a chave pode usar (também serve de teste da chave).
 export async function listModels(p: Provider, key: string): Promise<string[]> {
   if (p === "anthropic") {
@@ -57,7 +70,7 @@ export async function listModels(p: Provider, key: string): Promise<string[]> {
     return (data.models ?? [])
       .filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes("generateContent"))
       .map((m: { name: string }) => m.name.replace(/^models\//, ""))
-      .filter((id: string) => id.startsWith("gemini"))
+      .filter((id: string) => id.startsWith("gemini") && !NOT_CHAT.test(id))
       .sort().reverse();
   }
   const res = await fetch(`${OPENAI}/models`, { headers: { Authorization: `Bearer ${key}` } });
@@ -65,7 +78,7 @@ export async function listModels(p: Provider, key: string): Promise<string[]> {
   const data = await res.json();
   return (data.data ?? [])
     .map((m: { id: string }) => m.id)
-    .filter((id: string) => /^(gpt|o\d|chatgpt)/.test(id) && !/(audio|realtime|transcribe|tts|image|search|embedding)/.test(id))
+    .filter((id: string) => /^(gpt|o\d|chatgpt)/.test(id) && !NOT_CHAT.test(id))
     .sort().reverse();
 }
 

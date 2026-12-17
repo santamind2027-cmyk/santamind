@@ -2,7 +2,7 @@
 // chama a IA configurada para esse agente (Claude, Gemini ou OpenAI) e devolve a resposta
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { AIError, complete, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, stream } from "../_shared/ai.ts";
+import { AIError, complete, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, stream } from "../_shared/ai.ts";
 
 const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs"] as const;
 const HISTORY_LIMIT = 30;
@@ -18,7 +18,10 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-type AiSettings = { default?: ModelChoice; agents?: Record<string, ModelChoice | undefined> };
+type AiSettings = {
+  default?: ModelChoice; agents?: Record<string, ModelChoice | undefined>;
+  keys?: Record<string, unknown>; models?: Record<string, string[]>;
+};
 
 async function aiSettings(): Promise<AiSettings> {
   const { data } = await admin.from("settings").select("value").eq("key", "ai").maybeSingle();
@@ -31,7 +34,13 @@ async function keyFor(c: ModelChoice): Promise<string | null> {
   return (data as string | null) || (c.provider === "anthropic" ? Deno.env.get("ANTHROPIC_API_KEY") ?? null : null);
 }
 
-const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[agentId] ?? ai.default ?? FALLBACK_CHOICE;
+// Sem IA padrão escolhida, usa a primeira IA que tem chave cadastrada.
+function defaultChoice(ai: AiSettings): ModelChoice {
+  if (ai.default) return ai.default;
+  const p = PROVIDERS.find((x) => ai.keys?.[x]);
+  return p ? { provider: p, model: pickDefaultModel(p, ai.models?.[p]) } : FALLBACK_CHOICE;
+}
+const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[agentId] ?? defaultChoice(ai);
 
 // Na central, decide qual agente deve responder.
 async function routeMessage(c: ModelChoice, key: string, text: string): Promise<string> {

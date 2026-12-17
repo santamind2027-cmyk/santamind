@@ -3,7 +3,7 @@
 // Segredos (chave da Claude, senha do webmail, segredo do Google) vão para o cofre e nunca voltam ao navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ImapFlow } from "npm:imapflow@1";
-import { AIError, KEY_NAME, LABEL, listModels, type ModelChoice, type Provider, PROVIDERS } from "../_shared/ai.ts";
+import { AIError, KEY_NAME, LABEL, listModels, type ModelChoice, pickDefaultModel, type Provider, PROVIDERS } from "../_shared/ai.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -139,6 +139,7 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
       const ai = await getSetting("ai") as Record<string, any>;
       ai.keys = { ...(ai.keys ?? {}), [p]: { hint: `…${key.slice(-4)}`, checked_at: new Date().toISOString() } };
       ai.models = { ...(ai.models ?? {}), [p]: models };
+      if (!ai.default) ai.default = { provider: p, model: pickDefaultModel(p, models) };
       await putSetting("ai", ai);
       return { ok: true, models: models.length };
     }
@@ -160,6 +161,8 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
       const ai = await getSetting("ai") as Record<string, any>;
       if (ai.keys) delete ai.keys[body.provider];
       if (ai.models) delete ai.models[body.provider];
+      if (ai.default?.provider === body.provider) delete ai.default;
+      for (const k of Object.keys(ai.agents ?? {})) if (ai.agents[k]?.provider === body.provider) delete ai.agents[k];
       await putSetting("ai", ai);
       return { ok: true };
     }

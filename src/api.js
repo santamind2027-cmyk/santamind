@@ -61,7 +61,9 @@ export async function sendChat(agentId, message, onEvent) {
   });
   if (!res.ok || !res.body) {
     const t = await res.text().catch(() => '');
-    throw new Error(t || `Erro ${res.status}`);
+    let msg = t;
+    try { msg = JSON.parse(t).error || t; } catch { /* texto simples */ }
+    throw new Error(msg || `Erro ${res.status}`);
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
