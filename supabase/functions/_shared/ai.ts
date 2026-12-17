@@ -5,6 +5,27 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
 export type Provider = "anthropic" | "google" | "openai";
 export type Msg = { role: "user" | "assistant"; content: string };
 export type ModelChoice = { provider: Provider; model: string };
+// Chave da IA e, só para a Claude, um endereço alternativo (serviço intermediário compatível com a API da Anthropic).
+export type Cred = { key: string; baseURL?: string };
+
+// Modelos usados quando o serviço intermediário não lista os modelos dele.
+const CLAUDE_KNOWN = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-5", "claude-sonnet-5", "claude-opus-4-8"];
+
+function claudeClient(c: Cred) {
+  // Serviços intermediários usam a chave como "Bearer" (ANTHROPIC_AUTH_TOKEN); a Anthropic usa x-api-key.
+  return c.baseURL
+    ? new Anthropic({ apiKey: null, authToken: c.key, baseURL: c.baseURL })
+    : new Anthropic({ apiKey: c.key });
+}
+
+// Aceita só https e tira a barra final e um "/v1" colado no fim.
+export function cleanBaseURL(v: string): string {
+  const t = v.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+  if (!t) return "";
+  const u = new URL(t);
+  if (u.protocol !== "https:") throw new Error("O endereço precisa começar com https://");
+  return u.toString().replace(/\/+$/, "");
+}
 
 export const PROVIDERS: Provider[] = ["anthropic", "google", "openai"];
 export const LABEL: Record<Provider, string> = { anthropic: "Claude", google: "Google Gemini", openai: "OpenAI" };
@@ -37,7 +58,9 @@ function anthropicError(e: unknown): never {
   if (e instanceof Anthropic.AuthenticationError) throw new AIError("anthropic", "Claude: chave recusada.", 401);
   if (e instanceof Anthropic.PermissionDeniedError) throw new AIError("anthropic", "Claude: a chave não tem permissão para esse modelo.", 403);
   if (e instanceof Anthropic.RateLimitError) throw new AIError("anthropic", "Claude: limite de uso atingido. Tente em alguns segundos.", 429);
-  if (e instanceof Anthropic.APIError) throw new AIError("anthropic", `Claude respondeu com erro ${e.status ?? ""}.`, e.status);
+  if (e instanceof Anthropic.NotFoundError) throw new AIError("anthropic", "Claude: modelo ou endereço não encontrado.", 404);
+  if (e instanceof Anthropic.APIConnectionError) throw new AIError("anthropic", "Claude: não consegui conectar ao endereço da API.");
+  if (e instanceof Anthropic.APIError) throw new AIError("anthropic", `Claude respondeu com erro ${e.status ?? ""}${e.message ? `: ${e.message.slice(0, 200)}` : ""}.`, e.status);
   throw e;
 }
 
@@ -55,13 +78,23 @@ export function pickDefaultModel(p: Provider, models: string[] = []): string {
 }
 
 // Lista os modelos de conversa que a chave pode usar (também serve de teste da chave).
-export async function listModels(p: Provider, key: string): Promise<string[]> {
+export async function listModels(p: Provider, cred: Cred): Promise<string[]> {
+  const key = cred.key;
   if (p === "anthropic") {
     try {
       const ids: string[] = [];
-      for await (const m of new Anthropic({ apiKey: key }).models.list({ limit: 100 })) ids.push(m.id);
-      return ids;
-    } catch (e) { anthropicError(e); }
+      for await (const m of claudeClient(cred).models.list({ limit: 100 })) ids.push(m.id);
+      return ids.length ? ids : CLAUDE_KNOWN;
+    } catch (e) {
+      // Serviço intermediário sem lista de modelos: testa a chave com uma mensagem mínima.
+      if (cred.baseURL && !(e instanceof Anthropic.AuthenticationError) && !(e instanceof Anthropic.PermissionDeniedError)) {
+        try {
+          await claudeClient(cred).messages.create({ model: CLAUDE_KNOWN[0], max_tokens: 16, messages: [{ role: "user", content: "ok" }] });
+          return CLAUDE_KNOWN;
+        } catch (e2) { anthropicError(e2); }
+      }
+      anthropicError(e);
+    }
   }
   if (p === "google") {
     const res = await fetch(`${GOOGLE}/models?pageSize=1000`, { headers: { "x-goog-api-key": key } });
@@ -83,7 +116,7 @@ export async function listModels(p: Provider, key: string): Promise<string[]> {
 }
 
 // Resposta inteira de uma vez (usada para escolher o agente na central).
-export async function complete(c: ModelChoice, key: string, system: string, messages: Msg[], maxTokens = 1024): Promise<string> {
+export async function complete(c: ModelChoice, key: Cred, system: string, messages: Msg[], maxTokens = 1024): Promise<string> {
   let out = "";
   await stream(c, key, system, messages, (t) => { out += t; }, maxTokens);
   return out;
@@ -91,13 +124,14 @@ export async function complete(c: ModelChoice, key: string, system: string, mess
 
 // Resposta aos poucos: chama onDelta a cada trecho de texto. Devolve "refusal" se a IA recusar.
 export async function stream(
-  c: ModelChoice, key: string, system: string, messages: Msg[],
+  c: ModelChoice, cred: Cred, system: string, messages: Msg[],
   onDelta: (text: string) => void, maxTokens = 16000,
 ): Promise<"ok" | "refusal"> {
   if (c.provider === "anthropic") {
     try {
-      const client = new Anthropic({ apiKey: key });
-      const withFallback = CLAUDE_FALLBACK_MODELS.has(c.model);
+      const client = claudeClient(cred);
+      // O reserva automático é um recurso beta da Anthropic; serviços intermediários podem não aceitar.
+      const withFallback = !cred.baseURL && CLAUDE_FALLBACK_MODELS.has(c.model);
       const s = client.beta.messages.stream({
         model: c.model,
         max_tokens: maxTokens,
@@ -113,6 +147,7 @@ export async function stream(
     } catch (e) { anthropicError(e); }
   }
 
+  const key = cred.key;
   let res: Response;
   if (c.provider === "google") {
     res = await fetch(`${GOOGLE}/models/${encodeURIComponent(c.model)}:streamGenerateContent?alt=sse`, {

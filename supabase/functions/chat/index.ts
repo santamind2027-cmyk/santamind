@@ -2,7 +2,7 @@
 // chama a IA configurada para esse agente (Claude, Gemini ou OpenAI) e devolve a resposta
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { AIError, complete, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, stream } from "../_shared/ai.ts";
+import { AIError, complete, type Cred, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, stream } from "../_shared/ai.ts";
 
 const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs"] as const;
 const HISTORY_LIMIT = 30;
@@ -20,7 +20,7 @@ const json = (body: unknown, status = 200) =>
 
 type AiSettings = {
   default?: ModelChoice; agents?: Record<string, ModelChoice | undefined>;
-  keys?: Record<string, unknown>; models?: Record<string, string[]>;
+  keys?: Record<string, unknown>; models?: Record<string, string[]>; base?: Record<string, string>;
 };
 
 async function aiSettings(): Promise<AiSettings> {
@@ -29,9 +29,10 @@ async function aiSettings(): Promise<AiSettings> {
 }
 
 // Chave da IA: a cadastrada em Configurações (cofre). Para a Claude, aceita também o segredo da função.
-async function keyFor(c: ModelChoice): Promise<string | null> {
+async function keyFor(ai: AiSettings, c: ModelChoice): Promise<Cred | null> {
   const { data } = await admin.rpc("secret_get", { p_name: KEY_NAME[c.provider] });
-  return (data as string | null) || (c.provider === "anthropic" ? Deno.env.get("ANTHROPIC_API_KEY") ?? null : null);
+  const key = (data as string | null) || (c.provider === "anthropic" ? Deno.env.get("ANTHROPIC_API_KEY") ?? null : null);
+  return key ? { key, baseURL: ai.base?.[c.provider] || undefined } : null;
 }
 
 // Sem IA padrão escolhida, usa a primeira IA que tem chave cadastrada.
@@ -43,7 +44,7 @@ function defaultChoice(ai: AiSettings): ModelChoice {
 const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[agentId] ?? defaultChoice(ai);
 
 // Na central, decide qual agente deve responder.
-async function routeMessage(c: ModelChoice, key: string, text: string): Promise<string> {
+async function routeMessage(c: ModelChoice, key: Cred, text: string): Promise<string> {
   const ids = [...AGENT_IDS, "hub"];
   const out = await complete(c, key,
     "Você encaminha pedidos da equipe do Hotel Santa Bárbara para um agente. Responda SOMENTE com um destes ids, sem mais nada: " +
@@ -79,7 +80,7 @@ Deno.serve(async (req) => {
 
   const ai = await aiSettings();
   const first = choiceFor(ai, chatId);
-  const firstKey = await keyFor(first);
+  const firstKey = await keyFor(ai, first);
   if (!firstKey) return json({ error: `A chave da ${LABEL[first.provider]} ainda não foi cadastrada. Um administrador pode cadastrar em Configurações.` }, 500);
 
   // Conversa da pessoa com esse agente (cria se não existir).
@@ -114,7 +115,7 @@ Deno.serve(async (req) => {
       try {
         if (chatId === "hub") agentId = await routeMessage(first, firstKey, text);
         const choice = choiceFor(ai, agentId);
-        const key = choice.provider === first.provider ? firstKey : await keyFor(choice);
+        const key = choice.provider === first.provider ? firstKey : await keyFor(ai, choice);
         if (!key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada.`);
         send({ type: "route", agent: agentId, provider: choice.provider, model: choice.model });
         await setStatus(agentId, "work", text.slice(0, 80));

@@ -63,6 +63,7 @@ function drawProviders() {
     const st = k ? `Conectada (${esc(k.hint)}) · ${modelsOf(p).length} modelos` : (p === 'anthropic' && aiState.envClaude ? 'Usando a chave do Supabase' : 'Sem chave');
     return `<div class="prov" data-p="${p}"><h4>${i.label}</h4><p class="status ${hasKey(p) ? 'on' : 'off'}">${st}</p>
       <input type="password" autocomplete="off" placeholder="${i.ph}" aria-label="Chave da ${i.label}">
+      ${p === 'anthropic' ? `<input type="url" data-f="base" autocomplete="off" placeholder="Endereço da API (opcional), ex.: https://api.exemplo.com" aria-label="Endereço da API da Claude" value="${esc(aiState.ai.base?.anthropic || '')}"><small class="help">Deixe vazio para usar a Anthropic direto. Preencha só se usar um serviço intermediário.</small>` : ''}
       <div class="brow"><button class="btn pri mini" type="button" data-a="save">Salvar e testar</button>${hasKey(p) ? '<button class="btn mini" type="button" data-a="test">Testar</button><button class="btn mini" type="button" data-a="remove">Remover</button>' : ''}</div>
       <a href="${i.url}" target="_blank" rel="noopener">Onde criar a chave</a></div>`;
   }).join('');
@@ -159,7 +160,7 @@ export function initSettings(profile) {
     const b = e.target.closest('button[data-a]'); if (!b) return;
     const box = b.closest('.prov'), p = box.dataset.p, label = PROV_INFO[p].label;
     const act = b.dataset.a;
-    const r = await run(b, () => act === 'save' ? api.adminCall('ai.key.save', { provider: p, key: box.querySelector('input').value })
+    const r = await run(b, () => act === 'save' ? api.adminCall('ai.key.save', { provider: p, key: box.querySelector('input[type="password"]').value, base: box.querySelector('[data-f="base"]')?.value || '' })
       : act === 'test' ? api.adminCall('ai.key.test', { provider: p })
       : api.adminCall('ai.key.remove', { provider: p }),
       (x) => act === 'remove' ? `Chave da ${label} removida.` : `${label} funcionando: ${x.models} modelos disponíveis.`);

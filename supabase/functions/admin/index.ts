@@ -3,7 +3,7 @@
 // Segredos (chave da Claude, senha do webmail, segredo do Google) vão para o cofre e nunca voltam ao navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ImapFlow } from "npm:imapflow@1";
-import { AIError, KEY_NAME, LABEL, listModels, type ModelChoice, pickDefaultModel, type Provider, PROVIDERS } from "../_shared/ai.ts";
+import { AIError, cleanBaseURL, type Cred, KEY_NAME, LABEL, listModels, type ModelChoice, pickDefaultModel, type Provider, PROVIDERS } from "../_shared/ai.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -48,8 +48,8 @@ const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0
 const isProvider = (p: unknown): p is Provider => PROVIDERS.includes(p as Provider);
 
 // Valida a chave listando os modelos; erros da IA viram mensagens para a tela.
-async function modelsFor(p: Provider, key: string): Promise<string[]> {
-  try { return await listModels(p, key); }
+async function modelsFor(p: Provider, cred: Cred): Promise<string[]> {
+  try { return await listModels(p, cred); }
   catch (e) { if (e instanceof AIError) throw new UserError(e.message); throw e; }
 }
 
@@ -134,9 +134,16 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
       if (!isProvider(body.provider)) throw new UserError("IA desconhecida.");
       const p = body.provider, key = str(body.key, 400);
       if (key.length < 20) throw new UserError("A chave parece incompleta.");
-      const models = await modelsFor(p, key);
+      let base = "";
+      if (p === "anthropic") {
+        try { base = cleanBaseURL(str(body.base, 300)); }
+        catch (e) { throw new UserError(e instanceof TypeError ? "Endereço da API inválido." : (e as Error).message); }
+      }
+      const models = await modelsFor(p, { key, baseURL: base || undefined });
       await setSecret(KEY_NAME[p], key);
       const ai = await getSetting("ai") as Record<string, any>;
+      ai.base = { ...(ai.base ?? {}), [p]: base };
+      if (!base) delete ai.base[p];
       ai.keys = { ...(ai.keys ?? {}), [p]: { hint: `…${key.slice(-4)}`, checked_at: new Date().toISOString() } };
       ai.models = { ...(ai.models ?? {}), [p]: models };
       if (!ai.default) ai.default = { provider: p, model: pickDefaultModel(p, models) };
@@ -148,8 +155,8 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
       const p = body.provider;
       const key = (await getSecret(KEY_NAME[p])) ?? (p === "anthropic" ? Deno.env.get("ANTHROPIC_API_KEY") ?? null : null);
       if (!key) throw new UserError(`Nenhuma chave da ${LABEL[p]} cadastrada.`);
-      const models = await modelsFor(p, key);
       const ai = await getSetting("ai") as Record<string, any>;
+      const models = await modelsFor(p, { key, baseURL: ai.base?.[p] || undefined });
       ai.models = { ...(ai.models ?? {}), [p]: models };
       if (ai.keys?.[p]) ai.keys[p].checked_at = new Date().toISOString();
       await putSetting("ai", ai);
@@ -161,6 +168,7 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
       const ai = await getSetting("ai") as Record<string, any>;
       if (ai.keys) delete ai.keys[body.provider];
       if (ai.models) delete ai.models[body.provider];
+      if (ai.base) delete ai.base[body.provider];
       if (ai.default?.provider === body.provider) delete ai.default;
       for (const k of Object.keys(ai.agents ?? {})) if (ai.agents[k]?.provider === body.provider) delete ai.agents[k];
       await putSetting("ai", ai);
