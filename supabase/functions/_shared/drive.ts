@@ -173,18 +173,24 @@ async function rootOf(admin: SupabaseClient, token: string): Promise<{ id: strin
   return { id: r.id, name: "Meu Drive", limited: false };
 }
 
+const SHARED = { id: "shared", name: "Compartilhados comigo" };
+
 // Caminho da pasta até a raiz permitida; recusa pastas fora dela.
-async function pathTo(token: string, root: { id: string; name: string }, id: string) {
+// Sem pasta limitada, uma pasta que não fica no Meu Drive é tratada como "Compartilhados comigo".
+async function pathTo(token: string, root: { id: string; name: string; limited: boolean }, id: string) {
   const path: { id: string; name: string }[] = [];
   let cur = id;
   for (let i = 0; i < 20; i++) {
     if (cur === root.id) return [{ id: root.id, name: root.name }, ...path.reverse()];
-    const f = await (await api(token, `/files/${encodeURIComponent(cur)}`, { fields: "id,name,mimeType,parents" })).json();
+    let f;
+    try { f = await (await api(token, `/files/${encodeURIComponent(cur)}`, { fields: "id,name,mimeType,parents" })).json(); }
+    catch (e) { if (path.length && !root.limited) break; throw e; } // pasta-mãe de um compartilhamento, sem acesso
     if (f.mimeType !== FOLDER) throw new DriveError("Isso não é uma pasta.");
     path.push({ id: f.id, name: f.name });
     if (!f.parents?.length) break;
     cur = f.parents[0];
   }
+  if (!root.limited) return [SHARED, ...path.reverse()];
   throw new DriveError("Essa pasta fica fora da pasta liberada para o hub.");
 }
 
@@ -192,15 +198,19 @@ export async function browse(admin: SupabaseClient, folderId?: string, pageToken
   const token = await driveToken(admin);
   const root = await rootOf(admin, token);
   const id = folderId || root.id;
-  const path = await pathTo(token, root, id);
-  const params: Record<string, string> = {
-    q: `'${q(id)}' in parents and trashed = false`, fields: ITEM_FIELDS, pageSize: "200",
-    orderBy: "folder,name_natural", includeItemsFromAllDrives: "true", corpora: "allDrives",
-  };
+  const roots = root.limited ? [] : [{ id: root.id, name: root.name }, SHARED];
+  const shared = !root.limited && id === SHARED.id;
+  const path = shared ? [SHARED] : await pathTo(token, root, id);
+  const params: Record<string, string> = shared
+    ? { q: "sharedWithMe = true and trashed = false", fields: ITEM_FIELDS, pageSize: "200", orderBy: "sharedWithMeTime desc" }
+    : {
+      q: `'${q(id)}' in parents and trashed = false`, fields: ITEM_FIELDS, pageSize: "200",
+      orderBy: "folder,name_natural", includeItemsFromAllDrives: "true", corpora: "allDrives",
+    };
   if (pageToken) params.pageToken = pageToken;
   const data = await (await api(token, "/files", params)).json();
   const items: Item[] = data.files ?? [];
-  return { path, items, next: data.nextPageToken ?? null };
+  return { path, roots, items, next: data.nextPageToken ?? null };
 }
 
 export async function search(admin: SupabaseClient, text: string) {

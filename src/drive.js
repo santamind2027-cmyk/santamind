@@ -36,6 +36,8 @@ async function load(folder = '', append = false) {
   try {
     const r = await api.driveCall('browse', { folder, page: append ? next : '' });
     cur = folder; next = r.next;
+    const top = r.path[0]?.id;
+    $('droots').innerHTML = (r.roots || []).map((x) => `<button type="button" class="btn mini${x.id === top ? ' pri' : ''}" data-folder="${esc(x.id)}">${esc(x.name)}</button>`).join('');
     items = append ? items.concat(r.items) : r.items;
     $('dpath').innerHTML = r.path.map((p, i) => i === r.path.length - 1
       ? `<span aria-current="page">${esc(p.name)}</span>`
@@ -68,6 +70,7 @@ export function openDrive() {
     const go = (e) => { const b = e.target.closest('[data-folder]'); if (b) load(b.dataset.folder); };
     $('dlist').addEventListener('click', go);
     $('dpath').addEventListener('click', go);
+    $('droots').addEventListener('click', go);
     $('dsearch').addEventListener('submit', (e) => { e.preventDefault(); find($('dq').value); });
     $('dclear').addEventListener('click', () => { $('dq').value = ''; load(cur); });
     $('dmore').addEventListener('click', () => load(cur, true));
