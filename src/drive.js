@@ -79,12 +79,12 @@ export function openDrive(isAdmin = false) {
     $('dclear').addEventListener('click', () => { $('dq').value = ''; load(cur); });
     $('dmore').addEventListener('click', () => load(cur, true));
     $('dpinbtn').addEventListener('click', async (e) => {
-      const f = curPath[curPath.length - 1];
+      const btn = e.currentTarget, f = curPath[curPath.length - 1];
       if (!f || !confirm(`Usar só a pasta "${f.name}" no hub? A equipe e o agente Docs vão ver apenas ela e as subpastas.`)) return;
-      e.currentTarget.disabled = true;
+      btn.disabled = true;
       try { const r = await api.adminCall('google.folder', { folder: f.id }); cur = ''; await load(''); $('dmsg').textContent = `Pronto: o hub agora usa só a pasta "${r.name}".`; }
       catch (err) { $('dmsg').textContent = err.message; }
-      finally { e.currentTarget.disabled = false; }
+      finally { btn.disabled = false; }
     });
   }
   load(cur);
