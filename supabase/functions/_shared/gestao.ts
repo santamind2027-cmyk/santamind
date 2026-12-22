@@ -1,5 +1,5 @@
 // Agente de Gerenciamento: lê a planilha de cartas de crédito e as marcações do rooming list
-// (remarcações e créditos a devolver). Tudo é calculado no código, sem IA.
+// (remarcações e créditos a devolver) e prepara o que vai ser gravado nas cartas. Tudo no código, sem IA.
 import * as XLSX from "npm:xlsx@0.18.5";
 
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim();
@@ -31,12 +31,44 @@ export function money(v: unknown): number | null {
 const grid = (ws: XLSX.WorkSheet) => XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: "", blankrows: false });
 
 /* ---------- cartas de crédito ---------- */
-export type CardStatus = "valida" | "vence" | "agendada" | "utilizada" | "vencida" | "conferir";
+export type CardStatus = "valida" | "vence" | "agendada" | "utilizada" | "vencida" | "cancelada" | "conferir";
 export type Card = {
   numero: string; emissao: string | null; hospede: string; cpf: string; validade: string; vence: string | null;
   valor: string; reais: number | null; checkin: string | null; slip: string; obs: string; situacao: CardStatus;
+  aba: string; linha: number; // onde a carta está na planilha (linha a partir de 1)
 };
 export const SOON_DAYS = 60;
+
+// O que a equipe preenche em cada carta; datas em AAAA-MM-DD.
+export const CARD_FIELDS = ["emissao", "numero", "hospede", "cpf", "validade", "valor", "checkin", "slip", "obs"] as const;
+export type CardField = (typeof CARD_FIELDS)[number];
+export type CardForm = Record<CardField, string>;
+export const cardForm = (c: Card): CardForm => Object.fromEntries(CARD_FIELDS.map((k) => [k, c[k] ?? ""])) as CardForm;
+
+// Aba já lida: todas as linhas, inclusive as vazias, para a posição bater com a planilha.
+export type Grid = { aba: string; rows: unknown[][] };
+export type CardTab = { aba: string; cols: Record<CardField, number>; last: number }; // last: última linha com carta (ou o cabeçalho)
+export function workbookGrids(wb: XLSX.WorkBook): Grid[] {
+  return wb.SheetNames.map((aba) => {
+    const ws = wb.Sheets[aba];
+    if (!ws["!ref"]) return { aba, rows: [] };
+    const range = XLSX.utils.decode_range(ws["!ref"]);
+    range.s = { r: 0, c: 0 };
+    return { aba, rows: XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: "", blankrows: true, range }) };
+  });
+}
+
+// As marcas ficam na observação, separadas por " | ", porque a planilha não tem coluna de situação.
+const parts = (obs: string) => obs.split("|").map((s) => s.trim()).filter(Boolean);
+const isCancelled = (obs: string) => parts(obs).some((s) => /^(carta )?cancelad/.test(fold(s)));
+const isUsed = (obs: string) => parts(obs).some((s) => { const t = fold(s); return /utilizou|usou/.test(t) ? !/nao (utilizou|usou)/.test(t) : /^(carta )?(ja )?(foi )?(utilizad|usad)/.test(t); });
+const MARK = /^(CANCELADA|UTILIZADA) em \d/;
+export type Mark = "utilizada" | "cancelada" | "reativar";
+export function markObs(obs: string, mark: Mark, today: string, why = ""): string {
+  const rest = parts(obs).filter((s) => !MARK.test(s));
+  if (mark !== "reativar") rest.push(`${mark.toUpperCase()} em ${br(today)}${why ? `: ${why.replace(/\|/g, "/")}` : ""}`);
+  return rest.join(" | ");
+}
 
 function expiry(emissao: string | null, validade: string): string | null {
   const direct = isoDate(validade);
@@ -51,28 +83,30 @@ function expiry(emissao: string | null, validade: string): string | null {
 }
 
 // Devolve null se nenhuma aba tiver as colunas de uma lista de cartas.
-export function parseCards(wb: XLSX.WorkBook, today: string): Card[] | null {
-  const out: Card[] = [];
-  let found = false;
+export function parseCards(grids: Grid[], today: string): { cards: Card[]; tabs: CardTab[] } | null {
+  const out: Card[] = [], tabs: CardTab[] = [];
   const soon = new Date(+new Date(`${today}T00:00:00Z`) + SOON_DAYS * 86400000).toISOString().slice(0, 10);
-  for (const tab of wb.SheetNames) {
-    const rows = grid(wb.Sheets[tab]);
+  for (const { aba, rows } of grids) {
     const h = rows.findIndex((r) => r.some((c) => /hospede|cliente/.test(fold(String(c)))) && r.some((c) => /carta|emissao/.test(fold(String(c)))));
     if (h < 0) continue;
-    found = true;
     const head = rows[h].map((c) => fold(String(c)));
     const col = (re: RegExp) => head.findIndex((c) => re.test(c));
     const C = {
       emissao: col(/emissao/), numero: col(/numero da carta|^carta/), hospede: col(/hospede|cliente/), cpf: col(/cpf/), validade: col(/^valid/),
       valor: col(/^valor/), checkin: col(/check-?in/), slip: col(/slip/), obs: col(/^obs/),
     };
-    for (const r of rows.slice(h + 1)) {
+    const tab: CardTab = { aba, cols: C, last: h + 1 };
+    tabs.push(tab);
+    for (const [i, r] of rows.entries()) {
+      if (i <= h) continue;
       const raw = (i: number) => (i < 0 ? "" : r[i]), g = (i: number) => cellText(raw(i));
+      if (CARD_FIELDS.some((k) => g(C[k]))) tab.last = i + 1;
       if (!g(C.hospede)) continue;
       const emissao = isoDate(raw(C.emissao)), checkin = isoDate(raw(C.checkin)), vence = expiry(emissao, g(C.validade));
       const v = raw(C.valor), reais = money(v), slip = g(C.slip), obs = g(C.obs);
       let situacao: CardStatus;
-      if (/utiliz|usad[ao]/.test(fold(obs)) && !/nao (foi )?(utiliz|usad)/.test(fold(obs))) situacao = "utilizada";
+      if (isCancelled(obs)) situacao = "cancelada";
+      else if (isUsed(obs)) situacao = "utilizada";
       else if (checkin) situacao = checkin < today ? "utilizada" : "agendada";
       else if (!vence) situacao = "conferir";
       else if (vence < today) situacao = "vencida";
@@ -80,16 +114,62 @@ export function parseCards(wb: XLSX.WorkBook, today: string): Card[] | null {
       const valor = typeof v === "number" ? (v > 0 && v < 1 ? `${Math.round(v * 100)}%` : brl(v)) : g(C.valor);
       // "12/2026" digitado sem zero à esquerda vira data na planilha (01/12/2026): volta a ser mês/ano.
       const n = raw(C.numero), numero = n instanceof Date ? br(isoDate(n) ?? "").slice(3) : g(C.numero);
-      out.push({ numero, emissao, hospede: g(C.hospede), cpf: g(C.cpf), validade: g(C.validade), vence, valor, reais, checkin, slip, obs, situacao });
+      out.push({ numero, emissao, hospede: g(C.hospede), cpf: g(C.cpf), validade: g(C.validade), vence, valor, reais, checkin, slip, obs, situacao, aba, linha: i + 1 });
     }
   }
   // As mais novas primeiro; sem data de emissão ficam no fim.
-  return found ? out.sort((a, b) => (b.emissao ?? "").localeCompare(a.emissao ?? "")) : null;
+  return tabs.length ? { cards: out.sort((a, b) => (b.emissao ?? "").localeCompare(a.emissao ?? "")), tabs } : null;
 }
+
+/* ---------- gravação das cartas ---------- */
+export class CardError extends Error {}
+const LABELS: Record<CardField, string> = { emissao: "data de emissão", numero: "número da carta", hospede: "nome do hóspede", cpf: "CPF", validade: "validade", valor: "valor", checkin: "check-in", slip: "slip", obs: "observação" };
+
+const cardNumber = (s: string) => { const m = s.match(/^\s*(\d+)\s*\/\s*(\d{4})\s*$/); return m ? { n: +m[1], y: +m[2] } : null; };
+// Próximo número do ano: "16/2026" depois de "15/2026".
+export function nextNumber(cards: Card[], year: number): string {
+  const used = cards.map((c) => cardNumber(c.numero)).filter((x) => x?.y === year).map((x) => x!.n);
+  return `${two(Math.max(0, ...used) + 1)}/${year}`;
+}
+
+// Célula no formato da API do Google Planilhas. Texto vai como texto: nada digitado vira data ou fórmula.
+export type Cell = { userEnteredValue?: { stringValue: string } | { numberValue: number }; userEnteredFormat?: { numberFormat: { type: string; pattern: string } } };
+export function cellFor(k: CardField, v: string): Cell {
+  if (!v) return {};
+  if (k === "emissao" || k === "checkin") {
+    return { userEnteredValue: { numberValue: Math.round((Date.parse(`${v}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000) }, userEnteredFormat: { numberFormat: { type: "DATE", pattern: "dd/mm/yyyy" } } };
+  }
+  if (k === "valor" && /^(R\$)?\s*\d[\d.,]*$/i.test(v)) {
+    return { userEnteredValue: { numberValue: owed(v) }, userEnteredFormat: { numberFormat: { type: "CURRENCY", pattern: "[$R$ -416]#,##0.00" } } };
+  }
+  return { userEnteredValue: { stringValue: v }, userEnteredFormat: { numberFormat: { type: "TEXT", pattern: "@" } } };
+}
+
+// Confere o que foi digitado e devolve só os campos que mudaram. Sem "before", é uma carta nova.
+export function cardChanges(next: CardForm, before: Card | null, cards: Card[], cols: Record<CardField, number>): CardField[] {
+  const old = before ? cardForm(before) : null;
+  const changed = CARD_FIELDS.filter((k) => next[k] !== (old?.[k] ?? ""));
+  const touched = (k: CardField) => !old || changed.includes(k);
+  if (!next.hospede) throw new CardError("Preencha o nome do hóspede.");
+  if (touched("numero") && !next.numero) throw new CardError("Preencha o número da carta.");
+  if (touched("valor") && !next.valor) throw new CardError("Preencha o valor, o desconto ou as diárias.");
+  if (touched("emissao") && !isIso(next.emissao)) throw new CardError("Preencha a data de emissão.");
+  if (touched("checkin") && next.checkin && !isIso(next.checkin)) throw new CardError("A data de check-in não é válida.");
+  if (touched("validade") && !expiry("2026-01-01", next.validade)) throw new CardError("Escreva a validade como \"1 ano\", \"6 meses\" ou uma data (31/12/2027).");
+  if (touched("numero")) {
+    const a = cardNumber(next.numero);
+    const same = cards.find((c) => { const b = cardNumber(c.numero); return !(c.aba === before?.aba && c.linha === before?.linha) && (a && b ? a.n === b.n && a.y === b.y : fold(c.numero) === fold(next.numero)); });
+    if (same) throw new CardError(`Já existe a carta ${same.numero}, de ${same.hospede}. Use outro número.`);
+  }
+  const missing = changed.find((k) => cols[k] < 0);
+  if (missing) throw new CardError(`A planilha não tem a coluna de ${LABELS[missing]}.`);
+  return changed;
+}
+const isIso = (v: string) => /^20\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
 
 // Resumo para a conversa com o agente: sem CPF, só o que ainda pode ser usado e o que a pergunta citou.
 export function cardsText(cards: Card[], words: string[]): string {
-  const NAME: Record<CardStatus, string> = { valida: "válida", vence: "vence em breve", agendada: "com check-in agendado", utilizada: "utilizada", vencida: "vencida", conferir: "sem emissão ou validade, conferir" };
+  const NAME: Record<CardStatus, string> = { valida: "válida", vence: "vence em breve", agendada: "com check-in agendado", utilizada: "utilizada", vencida: "vencida", cancelada: "cancelada", conferir: "sem emissão ou validade, conferir" };
   const count = (Object.keys(NAME) as CardStatus[]).map((k) => `${NAME[k]}: ${cards.filter((c) => c.situacao === k).length}`).join("; ");
   const line = (c: Card) => `- ${[c.numero && `carta ${c.numero}`, c.hospede, c.valor || "valor não preenchido", c.emissao && `emitida ${br(c.emissao)}`, c.vence && `vence ${br(c.vence)}`, c.checkin && `check-in ${br(c.checkin)}`, NAME[c.situacao], c.obs].filter(Boolean).join(" | ")}`;
   const cited = cards.filter((c) => words.some((w) => w.length >= 3 && fold(`${c.hospede} ${c.numero}`).includes(fold(w))));

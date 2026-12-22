@@ -1,7 +1,9 @@
 // Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
-// Não chama nenhuma IA, então não gasta crédito. Qualquer pessoa ativa da equipe pode usar (somente leitura).
+// Não chama nenhuma IA, então não gasta crédito. Qualquer pessoa ativa da equipe pode usar.
+// Só lê, menos em "cartas.salvar" e "cartas.marcar", que gravam na planilha de cartas de crédito.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { browse, DriveError, gestaoLookup, type GestaoKind, gestaoRooming, roomingLookup, roomingPeriod, search } from "../_shared/drive.ts";
+import { CARD_FIELDS, type CardForm, type Mark } from "../_shared/gestao.ts";
+import { browse, type CardTarget, DriveError, gestaoLookup, type GestaoKind, gestaoRooming, roomingLookup, roomingPeriod, saveCard, search } from "../_shared/drive.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -12,6 +14,15 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+const form = (v: unknown): CardForm => {
+  const o = (v ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(CARD_FIELDS.map((k) => [k, str(o[k], k === "obs" ? 1000 : 200).replace(/\s+/g, " ")])) as CardForm;
+};
+const target = (v: unknown): CardTarget | null => {
+  const o = v as Record<string, unknown> | null | undefined;
+  return o ? { aba: String(o.aba ?? ""), linha: Number(o.linha), antes: form(o.antes) } : null;
+};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -35,6 +46,14 @@ Deno.serve(async (req) => {
       if (!body.month || kind === "cartas") return json(await gestaoLookup(admin, kind as GestaoKind));
       if (!(y >= 2020 && y <= 2100 && m >= 1 && m <= 12 && months >= 1 && months <= 3)) return json({ error: "Escolha um mês válido." }, 400);
       return json(await gestaoRooming(admin, kind as GestaoKind, y, m, months));
+    }
+    if (body.action === "cartas.salvar" || body.action === "cartas.marcar") {
+      if (!profile?.active) return json({ error: "Seu acesso está desativado." }, 403);
+      const alvo = target(body.alvo);
+      if (body.action === "cartas.salvar") return json(await saveCard(admin, alvo, { form: form(body.carta) }));
+      const mark = str(body.marca, 20);
+      if (!alvo || !["utilizada", "cancelada", "reativar"].includes(mark)) return json({ error: "Pedido inválido." }, 400);
+      return json(await saveCard(admin, alvo, { mark: mark as Mark, why: str(body.motivo, 300).replace(/\s+/g, " ") }));
     }
     if (body.action === "search") return json(await search(admin, str(body.q, 100)));
     return json(await browse(admin, str(body.folder, 100) || undefined, str(body.page, 500) || undefined));

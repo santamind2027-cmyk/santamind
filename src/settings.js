@@ -123,7 +123,7 @@ async function loadStatus() {
 
   const g = $('gstatus'), gg = s.google || {};
   if (gg.connected_email && gg.scopes && !gg.scopes.includes('drive')) { g.textContent = `Conectada como ${gg.connected_email}, mas SEM permissão para o Drive. Clique em Conectar conta Google de novo e marque a caixa do Google Drive.`; g.className = 'status off'; }
-  else if (gg.connected_email) { g.textContent = `Conectada como ${gg.connected_email} desde ${when(gg.connected_at)}.`; g.className = 'status on'; }
+  else if (gg.connected_email) { g.textContent = `Conectada como ${gg.connected_email} desde ${when(gg.connected_at)}. ${gg.scopes?.includes('auth/spreadsheets') ? 'Pode editar planilhas.' : 'Só leitura: para editar as cartas de crédito pelo hub, clique em Conectar conta Google e autorize as planilhas.'}`; g.className = 'status on'; }
   else if (gg.client_id) { g.textContent = 'Credenciais salvas. Falta clicar em Conectar conta Google.'; g.className = 'status off'; }
   else { g.textContent = 'Conta Google não conectada.'; g.className = 'status off'; }
   if (gg.client_id) $('gid').value = gg.client_id;

@@ -1,5 +1,5 @@
 // Agente de Gerenciamento: cartas de crédito, remarcações e estornos, direto das planilhas do Drive.
-// Não usa IA e só lê: para corrigir um dado, a pessoa abre a planilha pelo link.
+// Não usa IA. As cartas são criadas e editadas aqui e gravadas na planilha; estornos e remarcações, só leitura.
 import * as api from './api.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,8 +11,8 @@ const brl = (n) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL
 // Endereço da tela (#hash) de cada função.
 export const GESTAO = {
   cartas: {
-    kind: 'cartas', title: 'Cartas de crédito', menu: 'Ver quais estão válidas, vencendo, agendadas, usadas ou vencidas.',
-    desc: 'As cartas da planilha do Drive, com a validade calculada pela data de emissão. Esta tela não usa IA e não altera a planilha.',
+    kind: 'cartas', title: 'Cartas de crédito', menu: 'Criar, editar e acompanhar as cartas válidas, vencendo, usadas ou vencidas.',
+    desc: 'As cartas da planilha do Drive, com a validade calculada pela data de emissão. O que você salva aqui é gravado na própria planilha. Esta tela não usa IA.',
     find: 'Hóspede, CPF, número da carta ou observação',
   },
   remarcacoes: {
@@ -33,9 +33,10 @@ const STATUS = {
   vence: ['Vencem em 60 dias', (c) => c.situacao === 'vence'],
   utilizada: ['Utilizadas', (c) => c.situacao === 'utilizada'],
   vencida: ['Vencidas sem uso', (c) => c.situacao === 'vencida'],
+  cancelada: ['Canceladas', (c) => c.situacao === 'cancelada'],
   todas: ['Todas', () => true],
 };
-const LABEL = { valida: ['Válida', 'on'], vence: ['Vence em breve', 'warn'], agendada: ['Agendada', 'on'], utilizada: ['Utilizada', 'mute'], vencida: ['Vencida', 'off'], conferir: ['Conferir validade', 'warn'] };
+const LABEL = { valida: ['Válida', 'on'], vence: ['Vence em breve', 'warn'], agendada: ['Agendada', 'on'], utilizada: ['Utilizada', 'mute'], vencida: ['Vencida', 'off'], cancelada: ['Cancelada', 'off'], conferir: ['Conferir validade', 'warn'] };
 
 let ready = false, cur = null, seq = 0, open = 'abertas', pick = '';
 const cache = {}; // resposta de cada consulta, para trocar de aba sem reler a planilha
@@ -54,6 +55,56 @@ const match = (text) => fold($('gq').value).split(/\s+/).filter(Boolean).every((
 const digits = (s) => String(s ?? '').replace(/\D/g, '');
 const wrap = (head, rows, empty) => (rows.length ? `<div class="ctable-wrap"><table class="ctable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="help">${empty}</p>`);
 
+const FIELDS = ['emissao', 'numero', 'hospede', 'cpf', 'validade', 'valor', 'checkin', 'slip', 'obs'];
+const target = (c) => ({ aba: c.aba, linha: c.linha, antes: Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ''])) });
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const MARKED = /(^|\|)\s*(CANCELADA|UTILIZADA) em \d/; // marca feita pelo hub, que dá para desfazer
+let editing = null; // carta aberta no formulário; null é uma carta nova
+
+function openCard(c) {
+  editing = c;
+  const f = $('gcard'), v = c ? target(c).antes : { numero: cache.cartas.proximo, emissao: today(), validade: '1 ano' };
+  FIELDS.forEach((k) => { f.elements[k].value = v[k] ?? ''; });
+  $('gcardTitle').textContent = c ? `Editar a carta ${c.numero || 'sem número'} de ${c.hospede}` : 'Nova carta de crédito';
+  $('gcardMsg').textContent = ''; f.hidden = false;
+  f.scrollIntoView({ block: 'nearest' }); f.elements.hospede.focus();
+}
+const closeCard = () => { $('gcard').hidden = true; editing = null; };
+
+async function saveCard(e) {
+  e.preventDefault();
+  const f = e.target, b = e.submitter || f.querySelector('[type=submit]'), was = editing;
+  const carta = Object.fromEntries(FIELDS.map((k) => [k, f.elements[k].value.trim()]));
+  b.disabled = true; $('gcardMsg').textContent = '';
+  try {
+    cache.cartas = await api.saveCard(carta, was ? target(was) : null);
+    closeCard();
+    if (cur === 'cartas') { $('gmsg').textContent = `Carta ${carta.numero} de ${carta.hospede} salva na planilha.`; draw(); }
+  } catch (x) { $('gcardMsg').textContent = x.message; }
+  b.disabled = false;
+}
+
+async function markCard(c, marca, b) {
+  const who = `a carta ${c.numero || 'sem número'} de ${c.hospede}`;
+  let why = '';
+  if (marca === 'cancelada') {
+    why = prompt(`Cancelar ${who}?\nEla continua na planilha, marcada como cancelada, e pode ser reativada.\n\nMotivo (opcional):`);
+    if (why === null) return;
+  } else if (!confirm(marca === 'utilizada' ? `Marcar ${who} como utilizada?` : `Reativar ${who}?`)) return;
+  b.disabled = true; $('gmsg').textContent = 'Gravando na planilha…';
+  try {
+    cache.cartas = await api.markCard(target(c), marca, why.trim());
+    closeCard();
+    if (cur === 'cartas') { $('gmsg').textContent = `Pronto: ${who} foi ${marca === 'reativar' ? 'reativada' : `marcada como ${marca}`}.`; draw(); }
+  } catch (x) { if (cur === 'cartas') $('gmsg').textContent = x.message; b.disabled = false; }
+}
+
+function cardActions(c, i) {
+  const btn = (a, t, cls = '') => `<button type="button" class="btn mini${cls}" data-act="${a}" data-i="${i}">${t}</button>`;
+  const done = c.situacao === 'utilizada' || c.situacao === 'cancelada';
+  return `<td class="gacts">${btn('edit', 'Editar')}${done ? (MARKED.test(c.obs) ? btn('reativar', 'Reativar') : '') : btn('utilizada', 'Utilizada') + btn('cancelada', 'Cancelar', ' kdanger')}</td>`;
+}
+
 function drawCards(d) {
   const q = digits($('gq').value);
   const found = d.cartas.filter((c) => match(`${c.hospede} ${c.numero} ${c.cpf} ${c.valor} ${c.obs}`) || (q.length >= 4 && digits(c.cpf).includes(q)));
@@ -65,10 +116,11 @@ function drawCards(d) {
     const [label, cls] = LABEL[c.situacao];
     return `<tr><td><b>${esc(c.numero || 'sem número')}</b><small>emitida ${br(c.emissao)}</small></td><td>${esc(c.hospede)}${c.cpf ? `<small>CPF ${esc(c.cpf)}</small>` : ''}</td>
       <td>${c.valor ? esc(c.valor) : '<span class="pwarn">não preenchido</span>'}</td><td>${br(c.vence)}</td><td><span class="kst ${cls}">${label}</span></td>
-      <td>${br(c.checkin)}${c.slip ? `<small>slip ${esc(c.slip)}</small>` : ''}</td><td>${esc(c.obs)}</td></tr>`;
+      <td>${br(c.checkin)}${c.slip ? `<small>slip ${esc(c.slip)}</small>` : ''}</td><td>${esc(c.obs)}</td>${d.editar.ok ? cardActions(c, d.cartas.indexOf(c)) : ''}</tr>`;
   });
-  return `<p class="help">Fonte: ${link(d.arquivo)}. Conta como utilizada a carta com check-in que já passou ou com “utilizou” na observação. Os valores não somam cartas de diárias nem de desconto.</p>
-    <div class="cstats">${cards}</div>${wrap('<th>Carta</th><th>Hóspede</th><th>Valor ou diárias</th><th>Vence em</th><th>Situação</th><th>Check-in</th><th>Observação</th>', rows, 'Nenhuma carta aqui.')}`;
+  return `<div class="gtop"><p class="help">Fonte: ${link(d.arquivo)}. Conta como utilizada a carta com check-in que já passou ou com “utilizada” na observação. Os valores não somam cartas de diárias nem de desconto.</p>${d.editar.ok ? '<button type="button" class="btn pri" data-act="new">Nova carta</button>' : ''}</div>
+    ${d.editar.ok ? '' : `<p class="help pwarn">${esc(d.editar.motivo)}</p>`}
+    <div class="cstats">${cards}</div>${wrap(`<th>Carta</th><th>Hóspede</th><th>Valor ou diárias</th><th>Vence em</th><th>Situação</th><th>Check-in</th><th>Observação</th>${d.editar.ok ? '<th>Ações</th>' : ''}`, rows, 'Nenhuma carta aqui.')}`;
 }
 
 // Planilha de estornos ou remarcações: totais pela coluna SITUAÇÃO e valores pela coluna VALOR.
@@ -107,7 +159,7 @@ function draw() {
 
 async function load(fresh) {
   const k = cur, n = ++seq;
-  if (fresh) delete cache[k];
+  if (fresh) { delete cache[k]; closeCard(); }
   if (!cache[k]) {
     $('gout').innerHTML = ''; $('gmsg').textContent = 'Abrindo a planilha no Drive…';
     try { cache[k] = await api.gestaoCall(GESTAO[k].kind); }
@@ -135,9 +187,16 @@ export function openGestao(hash) {
     $('gfilter').addEventListener('submit', (e) => { e.preventDefault(); load(true); });
     $('gperiod').addEventListener('submit', (e) => { e.preventDefault(); loadBookings(); });
     $('gq').addEventListener('input', draw);
+    $('gcard').addEventListener('submit', saveCard);
+    $('gcardOff').addEventListener('click', closeCard);
+    $('gout').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const c = cache.cartas.cartas[b.dataset.i], a = b.dataset.act;
+      if (a === 'new') openCard(null); else if (a === 'edit') openCard(c); else markCard(c, a, b);
+    });
     $('gout').addEventListener('click', (e) => { const b = e.target.closest('.cstat'); if (!b) return; if (cur === 'cartas') open = b.dataset.k; else pick = b.dataset.s; draw(); });
   }
-  if (cur !== hash) { $('gq').value = ''; pick = ''; $('gbook').innerHTML = ''; $('gbmsg').textContent = ''; $('groom').open = false; }
+  if (cur !== hash) { $('gq').value = ''; pick = ''; $('gbook').innerHTML = ''; $('gbmsg').textContent = ''; $('groom').open = false; closeCard(); }
   cur = hash;
   const g = GESTAO[hash];
   $('gtitle').textContent = g.title; $('gdesc').textContent = g.desc; $('gq').placeholder = g.find;

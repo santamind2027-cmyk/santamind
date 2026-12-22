@@ -1,8 +1,8 @@
-// Leitura do Google Drive do hotel (somente leitura), usada pelo agente Docs.
+// Google Drive do hotel: leitura para os agentes e telas e, nas cartas de crédito, gravação na planilha.
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { type Card, cardFor, cardsText, isRebooked, isRefund, monthsFrom, parseCards, parseTable, tablesText } from "./gestao.ts";
+import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, parseCards, parseTable, tablesText, workbookGrids } from "./gestao.ts";
 import { answerRooming, datedRooms, parseRooming, queryRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
@@ -12,7 +12,7 @@ const MAX_FILE_CHARS = 6000;
 
 export class DriveError extends Error {}
 
-export type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string };
+export type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string; capabilities?: { canEdit?: boolean } };
 
 export async function driveToken(admin: SupabaseClient): Promise<string> {
   const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
@@ -59,7 +59,7 @@ export async function api(token: string, path: string, params: Record<string, st
   return res;
 }
 
-const FIELDS = "files(id,name,mimeType,modifiedTime,webViewLink)";
+const FIELDS = "files(id,name,mimeType,modifiedTime,webViewLink,capabilities/canEdit)";
 const q = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
 // Aceita o link da pasta ou só o ID.
@@ -352,30 +352,113 @@ async function subjectSheet(token: string, root: string | undefined, kind: Gesta
   return files.find((f) => (f.mimeType === GSHEET || XLSX_MIME.test(f.mimeType)) && SHEET[kind].re.test(strip(f.name.toLowerCase()))) ?? null;
 }
 
+type HubFolder = { folder_id?: string; folder_name?: string; scopes?: string; connected_email?: string };
 const hubFolder = async (admin: SupabaseClient) => {
   const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
-  return (g?.value ?? {}) as { folder_id?: string; folder_name?: string };
+  return (g?.value ?? {}) as HubFolder;
 };
 const todayIso = () => { const t = todaySP(); return `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`; };
 const fileRef = (f: DriveFile) => ({ nome: f.name, link: f.webViewLink ?? null, alterado: f.modifiedTime ?? null });
 
-async function readCards(token: string, folder: { folder_id?: string; folder_name?: string }): Promise<{ file: DriveFile; cards: Card[] }> {
+/* API do Google Planilhas: só para as cartas de crédito, que são editadas pelo hub. */
+export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+async function sheetsApi(token: string, path: string, body?: unknown) {
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.ok) return await res.json();
+  const text = await res.text();
+  console.error("sheets", res.status, text.slice(0, 300));
+  if (/SERVICE_DISABLED|accessNotConfigured|has not been used/.test(text)) throw new DriveError("A Google Sheets API não está ativada no projeto do Google Cloud. Ative em console.cloud.google.com > APIs e serviços > Biblioteca > Google Sheets API.");
+  if (/protected/i.test(text)) throw new DriveError("Essa parte da planilha está protegida. Peça ao dono dela para liberar a edição.");
+  if (res.status === 403) throw new DriveError("O Google não deixou a conta conectada editar esta planilha. Ela precisa ser Editora.");
+  if (res.status === 429) throw new DriveError("O Google pediu para esperar um pouco. Tente de novo em um minuto.");
+  throw new DriveError(`O Google Planilhas respondeu com erro ${res.status}. Nada foi alterado.`);
+}
+
+type SheetCell = { effectiveValue?: { numberValue?: number; stringValue?: string; boolValue?: boolean }; effectiveFormat?: { numberFormat?: { type?: string } } };
+type SheetMeta = { sheetId: number; title: string };
+async function sheetGrids(token: string, id: string): Promise<{ grids: Grid[]; sheets: SheetMeta[] }> {
+  const fields = "sheets(properties(sheetId,title),data(rowData(values(effectiveValue,effectiveFormat/numberFormat/type))))";
+  const { sheets = [] } = await sheetsApi(token, `${encodeURIComponent(id)}?includeGridData=true&fields=${encodeURIComponent(fields)}`) as
+    { sheets?: { properties: SheetMeta; data?: { rowData?: { values?: SheetCell[] }[] }[] }[] };
+  const value = (c: SheetCell) => {
+    const v = c.effectiveValue;
+    if (v?.numberValue != null) return /^DATE/.test(c.effectiveFormat?.numberFormat?.type ?? "") ? new Date(Date.UTC(1899, 11, 30) + Math.floor(v.numberValue) * 86400000) : v.numberValue;
+    return v?.stringValue ?? "";
+  };
+  return {
+    grids: sheets.map((s) => ({ aba: s.properties.title, rows: (s.data?.[0]?.rowData ?? []).map((r) => (r.values ?? []).map(value)) })),
+    sheets: sheets.map((s) => s.properties),
+  };
+}
+
+// Por que ainda não dá para editar esta planilha pelo hub (vazio quando dá).
+function editBlock(file: DriveFile, folder: HubFolder): string {
+  if (file.mimeType !== GSHEET) return "Para editar por aqui, a planilha precisa estar no formato Planilhas Google.";
+  if (!folder.scopes?.includes(SHEETS_SCOPE)) return "Para criar e editar cartas por aqui, um administrador precisa conectar de novo a conta Google em Configurações > Conta Google, autorizando a edição de planilhas.";
+  if (file.capabilities?.canEdit === false) return `A conta Google conectada${folder.connected_email ? ` (${folder.connected_email})` : ""} só pode ver esta planilha. Peça ao dono para compartilhar com ela como Editor.`;
+  return "";
+}
+
+type CardsRead = { file: DriveFile; cards: Card[]; tabs: CardTab[]; sheets: SheetMeta[]; block: string };
+async function readCards(token: string, folder: HubFolder): Promise<CardsRead> {
   const file = await subjectSheet(token, folder.folder_id, "cartas");
   if (!file) throw new DriveError(`Não encontrei a planilha de cartas de crédito ${folder.folder_id ? `na pasta "${folder.folder_name ?? "do hub"}"` : "no Drive"}. O nome dela precisa ter "Cartas de crédito".`);
-  const wb = await workbook(token, file);
-  const cards = wb ? parseCards(wb, todayIso()) : null;
-  if (!cards) throw new DriveError(`A planilha "${file.name}" não tem as colunas esperadas (nome do hóspede, número da carta e data de emissão).`);
-  return { file, cards };
+  let block = editBlock(file, folder), grids: Grid[] | null = null, sheets: SheetMeta[] = [];
+  if (!block) {
+    try { ({ grids, sheets } = await sheetGrids(token, file.id)); }
+    catch (e) { if (!(e instanceof DriveError)) throw e; block = e.message; } // sem a API de edição, a consulta continua funcionando
+  }
+  if (!grids) { const wb = await workbook(token, file); grids = wb ? workbookGrids(wb) : []; }
+  const read = parseCards(grids, todayIso());
+  if (!read) throw new DriveError(`A planilha "${file.name}" não tem as colunas esperadas (nome do hóspede, número da carta e data de emissão).`);
+  return { file, ...read, sheets, block };
+}
+const cardsView = (r: CardsRead) => ({ arquivo: fileRef(r.file), cartas: r.cards, editar: { ok: !r.block, motivo: r.block }, proximo: nextNumber(r.cards, todaySP().y) });
+
+// Cria uma carta (sem "alvo") ou altera a que está na linha indicada. Relê a planilha antes de gravar:
+// se a linha mudou desde que a pessoa abriu a tela, não grava por cima.
+export type CardTarget = { aba: string; linha: number; antes: CardForm };
+export async function saveCard(admin: SupabaseClient, target: CardTarget | null, change: { form: CardForm } | { mark: Mark; why: string }) {
+  const token = await driveToken(admin), folder = await hubFolder(admin);
+  const r = await readCards(token, folder);
+  if (r.block) throw new DriveError(r.block);
+  let before: Card | null = null;
+  if (target) {
+    before = r.cards.find((c) => c.aba === target.aba && c.linha === target.linha) ?? null;
+    const now = before && cardForm(before);
+    if (!now || (Object.keys(now) as CardField[]).some((k) => now[k] !== target.antes[k])) throw new DriveError("Essa carta foi alterada na planilha depois que você abriu a tela. Clique em Atualizar e tente de novo. Nada foi gravado.");
+  }
+  const tab = before ? r.tabs.find((t) => t.aba === before!.aba)! : r.tabs[0];
+  let next: CardForm;
+  if ("form" in change) next = change.form;
+  else {
+    if (!before) throw new DriveError("Carta não encontrada.");
+    next = { ...cardForm(before), obs: markObs(before.obs, change.mark, todayIso(), change.why) };
+  }
+  let fields: CardField[];
+  try { fields = cardChanges(next, before, r.cards, tab.cols); }
+  catch (e) { if (e instanceof CardError) throw new DriveError(e.message); throw e; }
+  if (!fields.length) return cardsView(r);
+
+  const sheetId = r.sheets.find((s) => s.title === tab.aba)!.sheetId, row = before ? before.linha - 1 : tab.last;
+  const requests: unknown[] = fields.map((k) => ({
+    updateCells: { start: { sheetId, rowIndex: row, columnIndex: tab.cols[k] }, rows: [{ values: [cellFor(k, next[k])] }], fields: next[k] ? "userEnteredValue,userEnteredFormat.numberFormat" : "userEnteredValue" },
+  }));
+  // Carta nova entra em uma linha inserida depois da última: duas pessoas salvando juntas não se sobrescrevem.
+  if (!before) requests.unshift({ insertDimension: { range: { sheetId, dimension: "ROWS", startIndex: row, endIndex: row + 1 }, inheritFromBefore: true } });
+  await sheetsApi(token, `${encodeURIComponent(r.file.id)}:batchUpdate`, { requests });
+  return cardsView(await readCards(token, folder));
 }
 
 // Cartas, estornos e remarcações vêm cada um da sua planilha.
 export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind) {
   const token = await driveToken(admin);
   const folder = await hubFolder(admin);
-  if (kind === "cartas") {
-    const { file, cards } = await readCards(token, folder);
-    return { arquivo: fileRef(file), cartas: cards };
-  }
+  if (kind === "cartas") return cardsView(await readCards(token, folder));
   const file = await subjectSheet(token, folder.folder_id, kind);
   const wb = file ? await workbook(token, file) : null;
   return { pasta: folder.folder_name ?? null, planilha: file && wb ? { arquivo: fileRef(file), tabelas: parseTable(wb) } : null };

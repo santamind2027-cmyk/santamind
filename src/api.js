@@ -166,6 +166,10 @@ export const roomingPeriod = (from, to) => driveCall('rooming.period', { from, t
 // Gerenciamento: cartas de crédito, remarcações e estornos, lidos das planilhas (sem IA).
 export const gestaoCall = (kind, payload = {}) => driveCall('gestao', { kind, ...payload });
 
+// Cartas de crédito: grava na planilha e devolve a lista já relida. Sem "alvo", cria uma carta.
+export const saveCard = (carta, alvo) => driveCall('cartas.salvar', { carta, alvo });
+export const markCard = (alvo, marca, motivo) => driveCall('cartas.marcar', { alvo, marca, motivo });
+
 // Contratos de grupo e dados do hotel para o papel timbrado.
 export async function loadHotel() {
   const { data, error } = await sb.from('hotel_profile').select('data').eq('id', 1).maybeSingle();

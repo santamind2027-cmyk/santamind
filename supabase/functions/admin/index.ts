@@ -22,6 +22,7 @@ const GOOGLE_SCOPES = [
   "openid",
   "email",
   "https://www.googleapis.com/auth/drive.readonly",
+  "https://www.googleapis.com/auth/spreadsheets", // criar e editar cartas de crédito na planilha
 ];
 
 async function getSetting(key: string): Promise<Record<string, unknown>> {

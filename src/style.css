@@ -420,6 +420,12 @@ body.modal{overflow:hidden}
 .kstsel.kst-rascunho{color:var(--muted)}.kstsel.kst-enviado{color:var(--orange);border-color:rgba(240,132,22,.5)}.kstsel.kst-assinado{color:var(--lime);border-color:rgba(190,225,35,.5)}
 
 /* gerenciamento: cartas de crédito, remarcações e estornos */
+.gcard{margin:0 0 20px;padding:16px;border:1px solid var(--line);border-radius:12px}.gcard .help:empty{display:none}
+.gcard input,.gcard textarea{color-scheme:dark}
+.gcard textarea{font:inherit;font-weight:400;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white);resize:vertical}
+#gestaoView .cstats{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.gacts{white-space:nowrap}.gacts .btn{margin:0 4px 4px 0}
+.gtop{display:flex;justify-content:space-between;align-items:start;gap:16px;flex-wrap:wrap}.gtop .help{flex:1 1 320px}
 .kst.warn{background:rgba(240,132,22,.18);color:#ffb871}.kst.mute{background:rgba(255,255,255,.08);color:var(--muted)}
 .kst{white-space:nowrap}
 .cform select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white);font:inherit;font-size:16px;font-weight:400;color-scheme:dark}
