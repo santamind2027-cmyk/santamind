@@ -135,6 +135,13 @@ Deno.serve(async (req) => {
         await admin.from("settings").upsert({ key: cfgKey(uid), value: cfg, updated_at: new Date().toISOString() });
         return json({ ok: true, user, messages: info.messages ?? 0, unseen: info.unseen ?? 0 });
       }
+      case "unseen": {
+        // Só o número de não lidas da caixa de entrada, para o selo no agente Email.
+        const cfg = await getCfg(uid), pass = cfg ? await getPw(uid) : null;
+        if (!cfg || !pass) return json({ connected: false, unseen: 0 });
+        const st = await withImap(cfg, pass, (c) => c.status("INBOX", { unseen: true }));
+        return json({ connected: true, unseen: st.unseen ?? 0 });
+      }
       case "disconnect": {
         await admin.rpc("secret_delete", { p_name: pwKey(uid) });
         await admin.from("settings").delete().eq("key", cfgKey(uid));

@@ -38,6 +38,7 @@ async function load(append = false) {
     items = append ? items.concat(r.items) : r.items;
     $('mwho').textContent = `${st.user} · ${r.total} mensagens${r.unseen != null ? `, ${r.unseen} não lidas` : ''}`;
     $('mmore').hidden = !r.more;
+    if (r.unseen != null && !q) dispatchEvent(new CustomEvent('mail-unseen', { detail: r.unseen }));
     $('mclear').hidden = !q;
     draw();
     msg(items.length ? '' : q ? 'Nada encontrado.' : 'A caixa de entrada está vazia.');

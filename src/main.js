@@ -59,7 +59,8 @@ function render() {
   $('nPlay').textContent = `${AG.length - w.length} em pausa`;
   $('roster').innerHTML = AG.map((a) => {
     const s = st.agents[a.id].state;
-    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Conversar direto com ${esc(a.name)}">${avatar(a, 34)}<span><b>${esc(a.name)}</b><small class="st-${s}">● ${stText(s)}</small></span></button>`;
+    const badge = a.id === 'email' && st.unseen ? `<span class="mbadge" title="${st.unseen} e-mail(s) não lido(s)">✉ ${st.unseen > 99 ? '99+' : st.unseen}</span>` : '';
+    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Conversar direto com ${esc(a.name)}">${avatar(a, 34)}${badge}<span><b>${esc(a.name)}</b><small class="st-${s}">● ${stText(s)}</small></span></button>`;
   }).join('');
   $('feed').innerHTML = w.length
     ? w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`).join('')
@@ -94,6 +95,31 @@ function drawMsgs() {
   }).join('');
   $('msgs').scrollTop = 1e9;
 }
+
+/* ---------- aviso de e-mail não lido (sem IA) ---------- */
+// Confere a caixa da pessoa ao entrar e a cada 5 minutos; mostra o número no agente Email.
+function showUnseen(n) {
+  st.unseen = n || 0;
+  const g = document.getElementById('p-email');
+  let b = document.getElementById('mailBadge');
+  if (g && !b) {
+    b = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    b.id = 'mailBadge'; b.setAttribute('class', 'mailbadge'); b.setAttribute('transform', 'translate(34 -158) scale(1.4)');
+    b.innerHTML = '<title>E-mails não lidos: abrir a caixa</title><circle r="17" fill="#F08416" stroke="#00142F" stroke-width="3"/><rect x="-9" y="-11" width="18" height="12" rx="2" fill="#fff"/><path d="M-9 -10l9 6 9-6" stroke="#F08416" stroke-width="1.8" fill="none"/><text y="12" text-anchor="middle" fill="#fff" style="font:800 10px Inter,sans-serif"></text>';
+    b.addEventListener('click', (e) => { e.stopPropagation(); location.hash = 'email'; });
+    g.appendChild(b);
+  }
+  if (b) { b.style.display = st.unseen ? '' : 'none'; b.querySelector('text').textContent = st.unseen > 99 ? '99+' : st.unseen; }
+  $('goMail').textContent = st.unseen ? `E-mail (${st.unseen > 99 ? '99+' : st.unseen})` : 'E-mail';
+  $('goMail').classList.toggle('hasnew', !!st.unseen);
+  render();
+}
+async function checkMail() {
+  if (DEMO || !st.user || document.hidden) return;
+  try { const r = await api.mailCall('unseen'); showUnseen(r.unseen); } catch { /* sem e-mail conectado ou servidor fora: sem selo */ }
+}
+addEventListener('mail-unseen', (e) => showUnseen(e.detail));
+setInterval(checkMail, 5 * 60 * 1000);
 
 /* ---------- conversa direta, nome e função ---------- */
 // Clicar no personagem abre a conversa só com ele, em destaque.
@@ -237,6 +263,7 @@ async function enterApp(user) {
     const rows = await api.loadStatus().catch(() => []);
     rows.forEach(applyStatus);
     api.watchStatus(applyStatus);
+    checkMail();
   }
   AG.forEach((a) => place(a, false));
   if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta')) location.hash = 'escritorio';
