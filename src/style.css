@@ -206,6 +206,9 @@ code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;ove
 .mitem.unread .mfrom::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lime);margin-right:6px;vertical-align:middle}
 .mfrom,.msubj{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msubj{grid-column:1/-1;font-size:14px}
+.msum{grid-column:1/-1;font-size:13px;color:var(--muted);font-weight:400}
+.mgroup{position:sticky;top:0;z-index:1;padding:8px 12px;font-weight:700;font-size:13px;background:var(--navy3);border-bottom:1px solid var(--line);border-left:4px solid var(--muted)}
+.mgroup.p-urgente{border-left-color:var(--orange)}.mgroup.p-normal{border-left-color:var(--lime)}
 .mdate{font-size:12px;white-space:nowrap}
 .mread{background:var(--navy);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
 .mread h3{font-size:20px;margin:8px 0}
@@ -278,8 +281,8 @@ body.modal{overflow:hidden}
 .irform textarea{width:100%;font:inherit;background:var(--navy);color:var(--white);border:1px solid var(--line);border-radius:8px;padding:8px}
 .irep{margin-top:4px}
 .mreplybar{margin:4px 0 12px}
-.mreply{margin:0 0 16px;padding:12px;border:1px solid var(--line);border-radius:10px}
-.mreply textarea{width:100%;font:inherit;background:var(--ink,#00142F);color:var(--white);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+.mreply{display:block;margin:0 0 16px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.mreply textarea{width:100%;font:inherit;background:var(--ink,#00142F);color:var(--white);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical;margin-bottom:8px}
 .mreply .help{margin:0 0 8px;overflow-wrap:anywhere}
 
 /* ================= Layout profissional (html.pro) ================= */

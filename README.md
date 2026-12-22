@@ -60,7 +60,8 @@ Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as info
   URI de redirecionamento: `https://zrolohiliupyiuywtelz.supabase.co/functions/v1/google-callback`.
 
 Segredos ficam no Supabase Vault e só as funções do servidor conseguem ler.
-O agente Email e o agente Docs ainda não usam esses acessos para ler emails e arquivos: essa é a próxima etapa.
+Na aba E-mail, a IA só é usada em dois botões: **Organizar com IA** (prioridade e resumo, guardados em `mail_triage` para não ler duas vezes)
+e **Preparar resposta com IA** (rascunho que a pessoa revisa e envia). Critérios e modelos de resposta ficam nas instruções do agente Email.
 
 ## Gerenciamento: cartas de crédito, remarcações e estornos
 

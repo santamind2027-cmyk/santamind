@@ -1,4 +1,4 @@
-// Aba E-mail: a caixa de entrada de cada pessoa, direto pelo IMAP, sem IA. Só leitura.
+// Aba E-mail: a caixa de entrada de cada pessoa, direto pelo IMAP. A IA só entra nos botões "Organizar com IA" e "Preparar resposta com IA".
 import * as api from './api.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@ const when = (d) => {
 };
 const who = (s) => (s || '').replace(/\s*<[^>]*>$/, '') || s || '';
 
-let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false;
+let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false, organizing = false;
 
 const msg = (t) => { $('mmsg').textContent = t || ''; };
 
@@ -23,10 +23,65 @@ function showConnect(cancelable) {
   $('mhost').value = st?.host && st.host !== st?.defaults?.host ? st.host : '';
 }
 
-function draw() {
-  $('mlist').innerHTML = items.map((m) => `<li><button type="button" class="mitem${m.unread ? ' unread' : ''}${m.uid === openUid ? ' on' : ''}" data-uid="${m.uid}">
+const PRIO = [['', 'Ainda não organizados'], ['urgente', 'Urgente'], ['normal', 'Normal'], ['espera', 'Pode esperar']];
+const pending = () => items.filter((m) => !m.priority);
+
+function row(m) {
+  return `<li><button type="button" class="mitem${m.unread ? ' unread' : ''}${m.uid === openUid ? ' on' : ''}" data-uid="${m.uid}">
     <span class="mfrom">${esc(who(m.from))}</span><span class="mdate">${esc(when(m.date))}</span>
-    <span class="msubj">${m.unread ? '<span class="sr">Não lida: </span>' : ''}${esc(m.subject)}</span></button></li>`).join('');
+    <span class="msubj">${m.unread ? '<span class="sr">Não lida: </span>' : ''}${esc(m.subject)}</span>${m.summary ? `<span class="msum">${esc(m.summary)}</span>` : ''}</button></li>`;
+}
+
+// Sem nenhuma prioridade, lista por data; depois de organizar, em grupos.
+function draw() {
+  const left = pending().length;
+  $('mlist').innerHTML = left === items.length ? items.map(row).join('') : PRIO.map(([id, label]) => {
+    const g = items.filter((m) => (m.priority || '') === id);
+    return g.length ? `<li class="mgroup p-${id || 'novo'}">${label} (${g.length})</li>${g.map(row).join('')}` : '';
+  }).join('');
+  if (!organizing) { $('mai').disabled = !left; $('mai').textContent = left || !items.length ? `Organizar com IA${left ? ` (${left})` : ''}` : 'Tudo organizado'; }
+}
+
+async function organize() {
+  if (organizing) return;
+  organizing = true; $('mai').disabled = true;
+  const uids = pending().map((m) => m.uid), missed = [];
+  try {
+    for (let i = 0; i < uids.length; i += 15) {
+      msg(`A IA está lendo os e-mails… ${i} de ${uids.length}`);
+      const part = uids.slice(i, i + 15);
+      const got = new Map((await api.mailCall('triage', { uids: part })).items.map((t) => [t.uid, t]));
+      for (const m of items) { const t = got.get(m.uid); if (t) { m.priority = t.priority; m.summary = t.summary; } }
+      missed.push(...part.filter((u) => !got.has(u)));
+      draw();
+    }
+    msg(missed.length ? `A IA não classificou ${missed.length} e-mail(s). Clique de novo para tentar.` : 'E-mails organizados. A prioridade é uma sugestão da IA: confira antes de decidir.');
+  } catch (e) { msg(e.message); }
+  finally { organizing = false; draw(); }
+}
+
+async function prepare(btn) {
+  const m = cur, f = $('mreply'), ta = $('mrtext'), out = $('mrmsg');
+  if (f.hidden) openReply(false);
+  btn.disabled = true; out.textContent = 'A IA está escrevendo o rascunho…';
+  try {
+    const r = await api.mailCall('draft', { uid: m.uid, notes: ta.value.trim() });
+    if (cur !== m || !ta.isConnected) return; // a pessoa já abriu outra mensagem
+    ta.value = r.text; ta.rows = 14;
+    out.textContent = /\[confirmar/i.test(r.text) ? 'Rascunho pronto. Complete os trechos [confirmar: …] antes de enviar.' : 'Rascunho pronto. Revise antes de enviar.';
+  } catch (e) { out.textContent = e.message; }
+  finally { btn.disabled = false; }
+}
+
+function openReply(all) {
+  replyAll = all;
+  const me = (st?.user || '').toLowerCase();
+  const strip = (s) => (s || '').split(',').map((x) => x.trim()).filter((x) => x && !x.toLowerCase().includes(me));
+  const to = cur.from;
+  const cc = replyAll ? [...strip(cur.to), ...strip(cur.cc)].filter((x) => x !== to) : [];
+  $('mrto').textContent = `Para: ${to}${cc.length ? ` · Cc: ${cc.join(', ')}` : ''} · Assunto: ${/^\s*(re|res)\s*:/i.test(cur.subject) ? cur.subject : `Re: ${cur.subject}`}`;
+  $('mrmsg').textContent = '';
+  $('mreply').hidden = false; $('mrtext').focus();
 }
 
 async function load(append = false) {
@@ -58,10 +113,10 @@ async function read(uid) {
     box.innerHTML = `<button type="button" class="btn mini mback" id="mback">← Voltar</button>
       <h3>${esc(m.subject)}</h3>
       <p class="mhead"><b>De:</b> ${esc(m.from)}<br><b>Para:</b> ${esc(m.to)}${m.cc ? `<br><b>Cc:</b> ${esc(m.cc)}` : ''}<br><b>Data:</b> ${m.date ? esc(new Date(m.date).toLocaleString('pt-BR')) : ''}</p>
-      <div class="brow mreplybar"><button type="button" class="btn mini" data-r="1">Responder</button>${m.cc || (m.to || '').includes(',') ? '<button type="button" class="btn mini" data-r="all">Responder a todos</button>' : ''}</div>
+      <div class="brow mreplybar"><button type="button" class="btn mini pri" data-r="ai">Preparar resposta com IA</button><button type="button" class="btn mini" data-r="1">Responder</button>${m.cc || (m.to || '').includes(',') ? '<button type="button" class="btn mini" data-r="all">Responder a todos</button>' : ''}</div>
       <form class="mreply" id="mreply" hidden>
         <p class="help" id="mrto"></p>
-        <textarea id="mrtext" rows="7" maxlength="20000" aria-label="Sua resposta" placeholder="Escreva a sua resposta…"></textarea>
+        <textarea id="mrtext" rows="7" maxlength="20000" aria-label="Sua resposta" placeholder="Escreva a sua resposta, ou anote o que quer dizer e clique em Preparar resposta com IA…"></textarea>
         <div class="brow"><button class="btn pri" type="submit">Enviar resposta</button><button class="btn" type="button" data-r="x">Cancelar</button></div>
         <p class="help" id="mrmsg" aria-live="polite"></p>
       </form>
@@ -122,6 +177,7 @@ export function openMail() {
       finally { btn.disabled = false; }
     });
     $('mreload').addEventListener('click', () => load());
+    $('mai').addEventListener('click', organize);
     $('mmore').addEventListener('click', () => load(true));
     $('msearch').addEventListener('submit', (e) => { e.preventDefault(); q = $('mq').value.trim(); load(); });
     $('mclear').addEventListener('click', () => { $('mq').value = ''; q = ''; load(); });
@@ -132,20 +188,15 @@ export function openMail() {
       if (!r || !cur) return;
       const f = $('mreply');
       if (r === 'x') { f.hidden = true; return; }
-      replyAll = r === 'all';
-      const me = (st?.user || '').toLowerCase();
-      const strip = (s) => (s || '').split(',').map((x) => x.trim()).filter((x) => x && !x.toLowerCase().includes(me));
-      const to = cur.from;
-      const cc = replyAll ? [...strip(cur.to), ...strip(cur.cc)].filter((x) => x !== to) : [];
-      $('mrto').textContent = `Para: ${to}${cc.length ? ` · Cc: ${cc.join(', ')}` : ''} · Assunto: ${/^\s*(re|res)\s*:/i.test(cur.subject) ? cur.subject : `Re: ${cur.subject}`}`;
-      $('mrmsg').textContent = '';
-      f.hidden = false; $('mrtext').focus();
+      if (r === 'ai') { prepare(e.target); return; }
+      openReply(r === 'all');
     });
     $('mread').addEventListener('submit', async (e) => {
       if (e.target.id !== 'mreply') return;
       e.preventDefault();
       const t = $('mrtext').value.trim(), btn = e.submitter;
       if (!t) { $('mrmsg').textContent = 'Escreva a resposta.'; return; }
+      if (/\[confirmar/i.test(t) && !confirm('A resposta ainda tem trechos [confirmar: …]. Enviar assim mesmo?')) return;
       btn.disabled = true; $('mrmsg').textContent = 'Enviando…';
       try {
         const r = await api.mailCall('reply', { uid: cur.uid, text: t, all: replyAll });
