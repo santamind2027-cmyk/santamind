@@ -187,3 +187,21 @@ export async function addRoomTypes(names) {
   const { error } = await sb.from('room_types').upsert(names.map((name) => ({ name })), { onConflict: 'name', ignoreDuplicates: true });
   if (error) throw new Error(error.message);
 }
+
+// Garantias de reservas vindas do TOTVS PMS (só administradores leem).
+export async function loadGuarantees() {
+  const { data: sync, error } = await sb.from('guarantees_sync').select('*').maybeSingle();
+  if (error) throw new Error(error.message);
+  const rows = [], size = 1000; // a API devolve no máximo 1000 linhas por vez
+  for (let from = 0; ; from += size) {
+    const { data, error: e } = await sb.from('guarantees').select('*').order('id').range(from, from + size - 1);
+    if (e) throw new Error(e.message);
+    rows.push(...data);
+    if (data.length < size) return { rows, sync };
+  }
+}
+export async function createPmsKey() {
+  const { data, error } = await sb.rpc('pms_key_create');
+  if (error) throw new Error(error.message);
+  return data;
+}
