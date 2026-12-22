@@ -26,9 +26,12 @@ const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
 export const inPeriod = (dIn, dOut, from, to) => (to ? dIn >= from && dOut <= to : dIn === from);
 const stay = (a, b) => `${br(a)} a ${br(b)}`;
 
-// Coluna da receita que traz o valor combinado da reserva.
+// Coluna da receita com o valor da reserva (nos dados reais, é igual ao total pago na maioria das reservas).
 const VALUE = 'total_expected';
 const toCents = (v) => Math.round(Number(v || 0) * 100);
+const ROUNDING = 99; // centavos: diferença menor que R$ 1,00 entre valor e pago é arredondamento
+const checkedIn = (list) => list.some((x) => /^check ?in/i.test(x.status || ''));
+const oddStatus = (s) => s && !/^(confirmada|check ?in)/i.test(s);
 
 // all: reservas do rooming list; rows: pagamentos lançados no TOTVS; cover: período que os dados do TOTVS cobrem;
 // revenue: valor de cada reserva no TOTVS (vazio enquanto o script não trouxer esse relatório).
@@ -92,7 +95,10 @@ export function compare(all, rows, from, to, cover, revenue = []) {
     const issues = [], notes = [];
     let diff = null;
     const value = g.value.length ? sum(g.value, (x) => toCents(x[VALUE])) : null;
-    if (pms == null && value != null) issues.push('sem_pagamento');
+    // O relatório de pagamentos só lista reservas previstas: quem já entrou some dele
+    if (pms == null && checkedIn(g.value)) issues.push('ja_entrou');
+    else if (pms == null && value === 0) notes.push('Valor zero no TOTVS');
+    else if (pms == null && value != null) issues.push('sem_pagamento');
     else if (pms == null) issues.push(g.rooms.some((r) => r.entrada >= cover.start && r.entrada <= cover.end) ? 'so_rooming' : 'sem_dados');
     else if (known) {
       diff = pms - sheet;
@@ -117,13 +123,15 @@ export function compare(all, rows, from, to, cover, revenue = []) {
     // Os três valores: reserva x pago no TOTVS x planilha (o que já pagou mais o que falta)
     const credits = sum(due, (v) => Math.min(v, 0));
     const open = value != null ? value - (pms || 0) : null;
-    if (open > 0 && pms != null) issues.push('aberto');
-    if (open < 0) issues.push('a_mais');
+    if (open > ROUNDING && pms != null) issues.push('aberto');
+    // Voucher e crédito do hóspede explicam um pagamento acima do valor da reserva
+    if (open < -ROUNDING && -open === voucher - credits) { if (voucher) notes.push('O TOTVS tem o voucher além do valor da reserva'); }
+    else if (open < -ROUNDING) issues.push('a_mais');
     const planned = known || owed ? sheet + owed + credits : null;
     const gap = value != null && planned != null ? planned - value : null;
-    if (gap) notes.push(`Na planilha, pago mais À PAGAR dá ${brl(planned)}: ${brl(Math.abs(gap))} a ${gap > 0 ? 'mais' : 'menos'} que o valor da reserva`);
+    if (Math.abs(gap) > ROUNDING && gap !== voucher) notes.push(`Na planilha, pago mais À PAGAR dá ${brl(planned)}: ${brl(Math.abs(gap))} a ${gap > 0 ? 'mais' : 'menos'} que o valor da reserva`);
     if (g.valueByRoom) notes.push(`Valor da reserva achado pelo apartamento e datas: ${[...new Set(g.value.map((x) => baseOf(x.reservation)))].join(', ')}`);
-    const status = [...new Set([...g.pms, ...g.value].map((x) => x.status).filter((s) => s && s !== 'Confirmada'))];
+    const status = [...new Set([...g.pms, ...g.value].map((x) => x.status).filter(oddStatus))];
     if (status.length) notes.push(`No TOTVS: ${status.join(', ')}`);
     return { stays: [...dates], aptos: [...new Set(g.rooms.map((r) => r.apto))], names: [...new Set(g.rooms.map((r) => r.cliente))], code: [...g.codes].join(', '), value, open, sheet: known ? sheet : null, voucher, pms, diff, owed, payments: g.pms, issues, notes };
   });
@@ -136,7 +144,7 @@ export function compare(all, rows, from, to, cover, revenue = []) {
     const both = [...paid, ...value], uniq = (f) => [...new Set(both.map(f).filter(Boolean))];
     const elsewhere = [...new Set(all.filter((r) => codesOf(r.recibo).includes(code)).map((r) => `${r.apto} (${stay(r.entrada, r.saida)})`))];
     const pms = paid.length ? amountOf(paid) : null, total = value.length ? sum(value, (x) => toCents(x[VALUE])) : null;
-    const status = uniq((x) => x.status).filter((x) => x !== 'Confirmada');
+    const status = uniq((x) => x.status).filter(oddStatus);
     out.push({ stays: uniq((x) => stay(x.date_in, x.date_out)), aptos: uniq((x) => x.uh), names: uniq((x) => x.account || x.guest), code, value: total, open: total != null ? total - (pms || 0) : null,
       sheet: null, voucher: 0, pms, diff: null, owed: 0, payments: paid, issues: ['so_totvs'],
       notes: [...(elsewhere.length ? [`No rooming list está em: ${elsewhere.join(', ')}`] : []), ...(status.length ? [`No TOTVS: ${status.join(', ')}`] : [])] });
@@ -150,9 +158,9 @@ const VIEWS = [
   ['ok', 'Tudo certo', 'os valores batem e está pago', (x) => !x.issues.length],
   ['dif', 'Não bate', 'valores diferentes', (x) => x.issues.some((i) => i === 'dif' || i === 'a_mais')],
   ['falta', 'Falta pagar', 'na planilha ou no TOTVS', (x) => x.issues.some((i) => /^(falta|aberto|sem_pagamento)$/.test(i))],
-  ['verificar', 'Conferir à mão', 'só em um lado ou sem valor', (x) => x.issues.some((i) => /^(so_|sem_dados|verificar)/.test(i))],
+  ['verificar', 'Conferir à mão', 'só em um lado ou sem valor', (x) => x.issues.some((i) => /^(so_|sem_dados|ja_entrou|verificar)/.test(i))],
 ];
-const LABEL = { so_rooming: 'Não achei no TOTVS', so_totvs: 'Não está no rooming list neste período', sem_dados: 'O TOTVS ainda não trouxe esta data', verificar: 'Conferir o valor na planilha', sem_pagamento: 'Nenhum pagamento no TOTVS' };
+const LABEL = { so_rooming: 'Não achei no TOTVS', so_totvs: 'Não está no rooming list neste período', sem_dados: 'O TOTVS ainda não trouxe esta data', verificar: 'Conferir o valor na planilha', sem_pagamento: 'Nenhum pagamento no TOTVS', ja_entrou: 'Já fez check-in: o TOTVS não lista mais os pagamentos' };
 let ready = false, list = [], view = 'todas', turn = 0;
 
 const TEXT = {

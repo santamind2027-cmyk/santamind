@@ -64,7 +64,7 @@ O agente Email e o agente Docs ainda não usam esses acessos para ler emails e a
 
 ## Conferência de pagamentos (administradores)
 
-No agente **Reservas**, o botão **Conferir pagamentos** compara, por período (chegada e saída), o rooming list do Drive com os lançamentos do TOTVS PMS (`src/conferencia.js`, sem IA).
+No agente **Reservas**, o botão **Conferir pagamentos** compara, por período (chegada e saída), o valor da reserva e o valor pago no TOTVS PMS com o rooming list do Drive (`src/conferencia.js`, sem IA).
 A ligação entre os dois é o RECIBO da planilha, que é o Nº Reserva do TOTVS sem o final "-00001".
 Os dados do TOTVS vêm dos relatórios "Controle de Garantias de Reservas Previstas" (valor pago) e "Receita de Hospedagem no Período (Analítico)" (valor da reserva), enviados pelo userscript `public/santa-mind-garantias.user.js` (Tampermonkey), que roda no navegador com o PMS aberto e logado.
 Ele grava pela função do banco `pms_save_guarantees`, com uma chave gerada na própria tela. O banco guarda só o hash dessa chave.
