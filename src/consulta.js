@@ -31,7 +31,7 @@ function draw() {
     }).join('')}</div>${table(r.dia[open].lista)}`;
   }
   if (r.busca) {
-    h += `<h3 class="csub">Busca: ${r.busca.total.quartos} quarto(s)${r.busca.total.quartos ? ` · ${people(r.busca.total)}` : ''}</h3>${table(r.busca.lista)}`;
+    h += `<h3 class="csub">Busca no mês: ${r.busca.total.quartos} quarto(s)${r.busca.total.quartos ? ` · ${people(r.busca.total)}` : ''}</h3>${table(r.busca.lista)}`;
   }
   if (r.resumo) h += `<p><b>Mês inteiro:</b> ${r.resumo.total.quartos} reservas · ${people(r.resumo.total)}. Escolha um dia ou busque um nome, apartamento ou grupo.</p>`;
   $('cout').innerHTML = h;
@@ -42,7 +42,9 @@ async function run() {
   const date = $('cdate').value, q = $('cq').value.trim();
   $('cmsg').textContent = 'Abrindo a planilha do mês…'; $('cout').innerHTML = '';
   try {
-    data = await api.roomingCall({ date, q });
+    // Com busca, procura no mês inteiro do dia escolhido; sem busca, mostra o dia.
+    const [y, m] = date.split('-').map(Number);
+    data = await api.roomingCall(q ? { year: y, month: m, q } : { date });
     $('cmsg').textContent = '';
     open = 'chegadas';
     draw();
