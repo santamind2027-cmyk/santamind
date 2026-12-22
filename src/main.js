@@ -87,7 +87,7 @@ function render() {
   $('roster').innerHTML = AG.map((a) => {
     const s = st.agents[a.id].state;
     const badge = a.id === 'email' && st.unseen ? `<span class="mbadge" title="${st.unseen} e-mail(s) não lido(s)">✉ ${st.unseen > 99 ? '99+' : st.unseen}</span>` : '';
-    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Conversar direto com ${esc(a.name)}">${avatar(a, 34)}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
+    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Funções de ${esc(a.name)}">${avatar(a, 34)}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
   }).join('');
   $('feed').innerHTML = w.length
     ? w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`).join('')
@@ -150,7 +150,34 @@ setInterval(checkMail, 5 * 60 * 1000);
 
 /* ---------- conversa direta, nome e função ---------- */
 // Clicar no personagem abre a conversa só com ele, em destaque.
+/* ---------- menu de funções de cada agente ---------- */
+// Clicar no agente abre as funções dele; conversar é uma das opções.
+const FUNCS = {
+  email: [['email', 'Abrir a caixa de e-mail', 'Ler, buscar e responder os e-mails da sua conta.']],
+  social: [['instagram', 'Comentários do Instagram', 'Ver e responder os comentários da conta do hotel.']],
+  grupos: [['contratos', 'Criar contrato de grupo', 'Preencher os dados do grupo e gerar o contrato no papel timbrado.']],
+  dayuse: [['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
+  reservas: [['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
+  docs: [['consulta', 'Consulta rápida', 'Buscar no rooming list por dia, nome, apto ou grupo.'], ['drive', 'Google Drive', 'Navegar e buscar os arquivos do hotel.']],
+};
+function openMenu(id) {
+  const a = AG.find((x) => x.id === id);
+  if (!a) return openDirect(id);
+  const opts = (FUNCS[id] || []).filter((f) => (f[3] !== 'admin' || st.isAdmin) && !DEMO);
+  const item = (attrs, t, d) => `<li><${attrs}><b>${esc(t)}</b><small>${esc(d)}</small><span aria-hidden="true">›</span></${attrs.split(' ')[0]}></li>`;
+  $('agMenu').innerHTML = `<div class="amhead">${avatar(a, 56)}<div><h3 id="amTitle">${esc(a.name)}</h3><small>${esc(a.role)}</small></div><button type="button" class="btn mini" data-m="close" aria-label="Fechar">✕</button></div>
+    <ul class="amlist">${opts.map(([h, t, d]) => item(`a href="#${h}" data-m="go"`, t, d)).join('')}
+    ${item('button type="button" data-m="chat"', `Conversar com ${a.name}`, 'Peça ajuda em texto livre. Usa IA.')}
+    ${st.isAdmin && !DEMO ? item('button type="button" data-m="edit"', 'Nome e função', 'Mudar o nome, a função e as instruções deste agente.') : ''}</ul>
+    ${a.sugs?.length ? `<p class="amq">Perguntas rápidas</p><div class="amsugs">${a.sugs.map((q) => `<button type="button" data-m="ask">${esc(q)}</button>`).join('')}</div>` : ''}`;
+  $('agMenu').dataset.id = id;
+  $('agMenu').hidden = false; $('chatBack').hidden = false; document.body.classList.add('modal');
+  $('agMenu').querySelector('.amlist a, .amlist button')?.focus();
+}
+function closeMenu() { $('agMenu').hidden = true; if (!$('chat').classList.contains('direct')) { $('chatBack').hidden = true; document.body.classList.remove('modal'); } }
+
 function openDirect(id) {
+  $('agMenu').hidden = true;
   $('chat').classList.add('direct'); $('chatBack').hidden = false; document.body.classList.add('modal');
   select(id);
   setTimeout(() => $('q').focus(), 50);
@@ -285,7 +312,7 @@ function route() {
   if (insta) openInsta();
   if (contr) openContrato(st.isAdmin);
   if (conf) openConferencia();
-  if (!inApp || settings || drive || mail || cons || insta || contr || conf) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (!inApp || settings || drive || mail || cons || insta || contr || conf) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
@@ -320,15 +347,24 @@ function applyStatus(row) {
 }
 
 /* ---------- eventos ---------- */
-$('roster').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openDirect(b.dataset.id); });
+$('roster').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openMenu(b.dataset.id); });
+$('agMenu').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-m]'); if (!t) return;
+  const id = $('agMenu').dataset.id, m = t.dataset.m;
+  if (m === 'close') return closeMenu();
+  if (m === 'go') { $('agMenu').hidden = true; $('chatBack').hidden = true; document.body.classList.remove('modal'); return; }
+  if (m === 'chat') return openDirect(id);
+  if (m === 'edit') { openDirect(id); $('agEdit').hidden = false; fillEdit(); render(); $('aeName').focus(); return; }
+  if (m === 'ask') { openDirect(id); $('q').value = t.textContent; $('q').focus(); }
+});
 $('chead').addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.id === 'closeDirect') closeDirect();
   else if (t.id === 'openDirect') openDirect(st.sel);
   else if (t.id === 'agEditBtn') { const show = $('agEdit').hidden; $('agEdit').hidden = !show; if (show) { fillEdit(); $('aeName').focus(); } render(); }
 });
-$('chatBack').addEventListener('click', closeDirect);
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('chat').classList.contains('direct')) closeDirect(); });
+$('chatBack').addEventListener('click', () => { if (!$('agMenu').hidden) closeMenu(); else closeDirect(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('agMenu').hidden) closeMenu(); else if ($('chat').classList.contains('direct')) closeDirect(); });
 $('aeCancel').addEventListener('click', () => { $('agEdit').hidden = true; render(); });
 $('agEdit').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -378,7 +414,7 @@ setInterval(tick, 10000);
     document.querySelector('.hero h1').textContent = 'Central de inteligência do Hotel Santa Bárbara.';
     document.querySelector('.hero .lead').textContent = 'Agentes de IA, consulta do rooming list, e-mail, Instagram e Drive em um só painel. A IA sugere, a equipe revisa e decide.';
   } else {
-    scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', openDirect);
+    scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', openMenu);
     homeArt();
   }
   $('layoutBtn').textContent = PRO ? 'Layout clássico' : 'Layout profissional';
