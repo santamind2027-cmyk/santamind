@@ -189,3 +189,28 @@ code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;ove
 @media(max-width:600px){.dlist li{grid-template-columns:28px minmax(0,1fr)}.dmeta{grid-column:2}}
 .droots{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.droots:empty{display:none}
 .dpin{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px}.dpin[hidden]{display:none}
+
+/* aba E-mail */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mconnect{margin-top:0;padding-top:0;border-top:0}
+.mconnect details summary{cursor:pointer}
+.mtop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.mtop .status{margin:0}
+.mgrid{display:grid;grid-template-columns:minmax(260px,380px) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+.mgrid:has(.mread[hidden]){grid-template-columns:minmax(0,1fr)}
+.mlist{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:70vh;overflow-y:auto}
+.mitem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;color:var(--muted);font:inherit;cursor:pointer;transition:background .15s}
+.mitem:hover,.mitem:focus-visible{background:var(--navy)}
+.mitem.on{background:var(--navy);box-shadow:inset 3px 0 0 var(--lime)}
+.mitem.unread{color:var(--white)}.mitem.unread .mfrom,.mitem.unread .msubj{font-weight:700}
+.mitem.unread .mfrom::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lime);margin-right:6px;vertical-align:middle}
+.mfrom,.msubj{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msubj{grid-column:1/-1;font-size:14px}
+.mdate{font-size:12px;white-space:nowrap}
+.mread{background:var(--navy);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.mread h3{font-size:20px;margin:8px 0}
+.mhead{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.mbody iframe{width:100%;min-height:400px;border:0;border-radius:8px;background:#fff}
+.mbody pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:Inter,sans-serif;font-size:15px;margin:0}
+.mback{display:none}
+@media(max-width:800px){.mgrid{grid-template-columns:minmax(0,1fr)}.mgrid:has(.mread:not([hidden])) .mlist{display:none}.mback{display:inline-flex}}

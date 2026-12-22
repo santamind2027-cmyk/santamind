@@ -38,6 +38,7 @@
   <div class="hstat" aria-live="polite">
     <span class="who-am-i" id="me"></span>
     <a class="btn lnk" id="goOffice" href="#escritorio" hidden>Escritório</a>
+    <a class="btn lnk" id="goMail" href="#email">E-mail</a>
     <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
     <button class="btn" id="logout" type="button">Sair</button>
@@ -70,6 +71,44 @@
     <p class="note" id="note">As respostas são sugestões da IA. A equipe revisa antes de agir.</p>
   </aside>
 </main>
+<section id="mailView" class="settings" hidden aria-label="E-mail">
+  <div class="shead"><h2>E-mail</h2><p>A sua caixa de entrada, direto do servidor de e-mail. Cada pessoa conecta o próprio e-mail e só vê a própria caixa. Esta tela não usa IA e só lê: nada é apagado nem marcado como lido.</p></div>
+  <div class="spanel">
+    <form id="mconnect" class="sform mconnect" hidden>
+      <h3>Conectar o seu e-mail</h3>
+      <p class="help">Use o mesmo e-mail e senha do webmail. Para e-mail da Locaweb, os dados do servidor já vêm preenchidos. A senha fica guardada no cofre e não aparece de novo.</p>
+      <div class="frow">
+        <label>E-mail<input id="muser" type="email" autocomplete="username" required></label>
+        <label>Senha do e-mail<input id="mpass" type="password" autocomplete="current-password"></label>
+      </div>
+      <details><summary class="help">Servidor (só se o e-mail não for da Locaweb)</summary>
+        <div class="frow" style="margin-top:8px">
+          <label>Servidor IMAP<input id="mhost" placeholder="email-ssl.com.br"></label>
+          <label>Porta<input id="mport" inputmode="numeric" placeholder="993"></label>
+        </div>
+      </details>
+      <div class="brow"><button class="btn pri" type="submit">Conectar</button><button class="btn" type="button" id="mcancel" hidden>Cancelar</button></div>
+    </form>
+    <div id="mbox" hidden>
+      <div class="mtop">
+        <p class="status on" id="mwho"></p>
+        <div class="brow"><button class="btn mini" type="button" id="mreload">Atualizar</button><button class="btn mini" type="button" id="mchange">Trocar e-mail</button><button class="btn mini" type="button" id="mout">Desconectar</button></div>
+      </div>
+      <form id="msearch" class="dbar" role="search">
+        <input id="mq" type="search" placeholder="Buscar por assunto, remetente ou texto…" aria-label="Buscar no e-mail">
+        <button class="btn pri" type="submit">Buscar</button>
+        <button class="btn" type="button" id="mclear" hidden>Limpar</button>
+      </form>
+      <div class="mgrid">
+        <ul id="mlist" class="mlist" aria-label="Mensagens"></ul>
+        <article id="mread" class="mread" hidden aria-live="polite"></article>
+      </div>
+      <button class="btn" type="button" id="mmore" hidden>Carregar mais</button>
+    </div>
+    <p id="mmsg" class="help" aria-live="polite"></p>
+  </div>
+</section>
+
 <section id="driveView" class="settings" hidden aria-label="Google Drive">
   <div class="shead"><h2>Google Drive</h2><p>Navegue e busque arquivos do hotel direto no Drive. Esta tela não usa IA, então não gasta crédito.</p></div>
   <div class="spanel">

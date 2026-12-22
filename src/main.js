@@ -5,6 +5,7 @@ import { scene } from './scene.js';
 import * as api from './api.js';
 import { initSettings, openSettings } from './settings.js';
 import { openDrive } from './drive.js';
+import { openMail } from './mail.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -172,12 +173,14 @@ function route() {
   const logged = DEMO || st.user;
   const settings = h === 'configuracoes' && st.isAdmin;
   const drive = h === 'drive' && !DEMO;
-  const inApp = logged && (h === 'escritorio' || settings || drive);
+  const mail = h === 'email' && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive; $('settingsView').hidden = !settings; $('driveView').hidden = !drive;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive); $('goDrive').hidden = DEMO || drive;
+  $('officeView').hidden = settings || drive || mail; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail); $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail;
   if (settings) openSettings();
   if (drive) openDrive(st.isAdmin);
+  if (mail) openMail();
   window.scrollTo(0, 0);
 }
 
@@ -198,7 +201,7 @@ async function enterApp(user) {
     api.watchStatus(applyStatus);
   }
   AG.forEach((a) => place(a, false));
-  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive')) location.hash = 'escritorio';
+  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email')) location.hash = 'escritorio';
   route();
   select(st.sel);
 }

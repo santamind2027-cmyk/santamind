@@ -112,3 +112,16 @@ export async function driveCall(action, payload = {}) {
   if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
   return body;
 }
+
+// Aba E-mail: a caixa de entrada de cada pessoa, direto pelo IMAP (não usa IA).
+export async function mailCall(action, payload = {}) {
+  const { data } = await sb.auth.getSession();
+  const res = await fetch(`${URL}/functions/v1/mail`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}`, apikey: KEY },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
+  return body;
+}
