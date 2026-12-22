@@ -276,6 +276,9 @@ export async function openContrato(admin, mode = 'form') {
   $('kFormBox').hidden = mode !== 'form'; $('kListBox').hidden = mode !== 'list';
   $('ktabNew').classList.toggle('on', mode === 'form'); $('ktabList').classList.toggle('on', mode === 'list');
   document.querySelector('#contratoView .shead h2').textContent = mode === 'list' ? 'Gerenciar contratos' : 'Contrato de grupo';
+  document.querySelector('#contratoView .shead p').textContent = mode === 'list'
+    ? 'Todos os contratos de grupo salvos. Busque, edite, reimprima, duplique ou cancele. Um contrato cancelado continua na lista e pode ser reativado.'
+    : 'Preencha os dados do grupo e gere o contrato no papel timbrado do hotel, pronto para imprimir ou salvar em PDF. As cláusulas seguem o modelo do hotel. Esta tela não usa IA.';
   if (!ready) {
     ready = true; wire();
     try { const t = await api.loadRoomTypes(); if (t.length) types = t; } catch { /* usa os tipos padrão */ }
