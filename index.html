@@ -40,6 +40,7 @@
     <a class="btn lnk" id="goOffice" href="#escritorio" hidden>Escritório</a>
     <a class="btn lnk" id="goConsulta" href="#consulta">Consulta</a>
     <a class="btn lnk" id="goMail" href="#email">E-mail</a>
+    <a class="btn lnk" id="goInsta" href="#instagram">Instagram</a>
     <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
     <button class="btn" id="logout" type="button">Sair</button>
@@ -129,6 +130,31 @@
       <button class="btn" type="button" id="mmore" hidden>Carregar mais</button>
     </div>
     <p id="mmsg" class="help" aria-live="polite"></p>
+  </div>
+</section>
+
+<section id="instaView" class="settings" hidden aria-label="Instagram">
+  <div class="shead"><h2>Instagram</h2><p>Os posts e comentários da conta do hotel, direto do Instagram. Você pode responder aqui: a resposta sai pela conta do hotel. Esta tela não usa IA.</p></div>
+  <div class="spanel">
+    <form id="iconnect" class="sform" hidden>
+      <h3>Conectar o Instagram do hotel</h3>
+      <p class="help">Cole o token de acesso gerado no app da Meta (produto Instagram, permissão <b>instagram_business_manage_comments</b>). O token fica no cofre e o hub renova sozinho antes de vencer.</p>
+      <label>Token de acesso<input id="itoken" type="password" autocomplete="off" required></label>
+      <div class="brow"><button class="btn pri" type="submit">Conectar</button><button class="btn" type="button" id="icancel" hidden>Cancelar</button></div>
+    </form>
+    <p id="inone" class="help" hidden>O Instagram do hotel ainda não foi conectado. Peça a um administrador para conectar nesta tela.</p>
+    <div id="ibox" hidden>
+      <div class="mtop">
+        <p class="status on" id="iwho"></p>
+        <div class="brow"><button class="btn mini" type="button" id="ireload">Atualizar</button><button class="btn mini" type="button" id="ichange" hidden>Trocar token</button><button class="btn mini" type="button" id="iout" hidden>Desconectar</button></div>
+      </div>
+      <div class="mgrid igrid">
+        <ul id="ilist" class="mlist" aria-label="Posts"></ul>
+        <article id="iread" class="mread" hidden aria-live="polite"></article>
+      </div>
+      <button class="btn" type="button" id="imore" hidden>Carregar mais posts</button>
+    </div>
+    <p id="imsg" class="help" aria-live="polite"></p>
   </div>
 </section>
 

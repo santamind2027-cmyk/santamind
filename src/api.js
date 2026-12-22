@@ -114,6 +114,20 @@ export async function driveCall(action, payload = {}) {
 }
 
 // Aba E-mail: a caixa de entrada de cada pessoa, direto pelo IMAP (não usa IA).
+const fnCall = (fn) => async (action, payload = {}) => {
+  const { data } = await sb.auth.getSession();
+  const res = await fetch(`${URL}/functions/v1/${fn}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}`, apikey: KEY },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
+  return body;
+};
+// Instagram do hotel: posts, comentários e respostas escritas pela equipe (sem IA).
+export const igCall = fnCall('instagram');
+
 export async function mailCall(action, payload = {}) {
   const { data } = await sb.auth.getSession();
   const res = await fetch(`${URL}/functions/v1/mail`, {

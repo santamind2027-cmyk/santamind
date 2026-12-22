@@ -6,6 +6,7 @@ import * as api from './api.js';
 import { initSettings, openSettings } from './settings.js';
 import { openDrive } from './drive.js';
 import { openMail } from './mail.js';
+import { openInsta } from './insta.js';
 import { openConsulta } from './consulta.js';
 
 const $ = (id) => document.getElementById(id);
@@ -235,15 +236,17 @@ function route() {
   const drive = h === 'drive' && !DEMO;
   const mail = h === 'email' && !DEMO;
   const cons = h === 'consulta' && !DEMO;
-  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons);
+  const insta = h === 'instagram' && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || insta);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive || mail || cons; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons); $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons;
+  $('officeView').hidden = settings || drive || mail || cons || insta; $('instaView').hidden = !insta; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || insta); $('goInsta').hidden = DEMO || insta; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons;
   if (settings) openSettings();
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
   if (cons) openConsulta();
-  if (!inApp || settings || drive || mail || cons) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (insta) openInsta();
+  if (!inApp || settings || drive || mail || cons || insta) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
@@ -266,7 +269,7 @@ async function enterApp(user) {
     checkMail();
   }
   AG.forEach((a) => place(a, false));
-  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta')) location.hash = 'escritorio';
+  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#instagram')) location.hash = 'escritorio';
   route();
   select(st.sel);
 }
