@@ -181,13 +181,16 @@ const perNight = (x) => {
   return x.roomCount > 1 ? `<small>${x.roomCount} quartos, ${each} por noite cada</small>` : `<small>${x.nights} ${x.nights > 1 ? 'noites' : 'noite'} de ${each}</small>`;
 };
 
+const BAD = /^(dif|a_mais|falta|aberto|sem_pagamento)$/;
+const rowClass = (x) => (x.issues.some((i) => BAD.test(i)) ? 'rbad' : x.issues.length ? 'rcheck' : '');
+
 function draw() {
   $('pcards').innerHTML = VIEWS.map(([k, label, note, test]) =>
     `<button type="button" class="cstat${view === k ? ' on' : ''}" data-k="${k}" aria-pressed="${view === k}"><span>${label}</span><b>${list.filter(test).length}</b><small>${note}</small></button>`).join('');
   const shown = list.filter(VIEWS.find(([k]) => k === view)[3]);
   $('pout').innerHTML = shown.length
     ? `<div class="ctable-wrap"><table class="ctable"><thead><tr><th>Apto</th><th>Cliente</th><th>Período</th><th class="pnum">Diária</th><th class="pnum">Valor pago TOTVS</th><th class="pnum">Valor rooming list</th><th>Lançamentos no TOTVS</th><th>Situação</th></tr></thead><tbody>${shown.map((x) =>
-      `<tr><td><b>${esc(x.aptos.join(', '))}</b></td><td>${esc(x.names.join(', '))}<small>${esc(x.code || 'sem recibo')}</small></td><td>${x.stays.map(esc).join('<br>')}</td>
+      `<tr class="${rowClass(x)}"><td><b>${esc(x.aptos.join(', '))}</b></td><td>${esc(x.names.join(', '))}<small>${esc(x.code || 'sem recibo')}</small></td><td>${x.stays.map(esc).join('<br>')}</td>
         <td class="pnum">${money(x.value)}${perNight(x)}</td><td class="pnum">${money(x.pms)}</td>
         <td class="pnum">${money(x.sheet)}${x.voucher ? `<small>com voucher de ${brl(x.voucher)}</small>` : ''}${x.owed ? `<small>à pagar ${brl(x.owed)}</small>` : ''}</td>
         <td>${x.payments.filter((p) => Number(p.amount)).map((p) => `<div>${esc(p.payment_type || 'Sem tipo')}: ${brl(Math.round(Number(p.amount) * 100))}${p.paid_on ? ` em ${br(p.paid_on)}` : ''}</div>`).join('') || '—'}</td>
