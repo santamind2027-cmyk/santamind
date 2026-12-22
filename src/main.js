@@ -13,10 +13,10 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const DEMO = !api.configured;
-// Layout profissional (sem personagens). Prévia: ?layout=pro liga, ?layout=classico volta.
+// Layout profissional (padrão, sem personagens). ?layout=classico volta ao escritório com personagens.
 const qLayout = new URLSearchParams(location.search).get('layout');
 if (qLayout) localStorage.setItem('sm-layout', qLayout === 'pro' ? 'pro' : 'classico');
-const PRO = localStorage.getItem('sm-layout') === 'pro';
+const PRO = localStorage.getItem('sm-layout') !== 'classico';
 document.documentElement.classList.toggle('pro', PRO);
 const ICON = {
   hub: '<path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"/>',
