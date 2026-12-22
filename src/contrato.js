@@ -148,7 +148,7 @@ const PRINT_CSS = `@page{size:A4;margin:14mm 16mm}
 body{font:11pt/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
 .page{width:100%;border-collapse:collapse}.page>thead td,.page>tfoot td{padding:0}
 .lh{display:flex;align-items:center;gap:14px;border-bottom:2px solid #00142F;padding-bottom:8px;margin-bottom:14px}
-.lh img{height:54px;width:auto}.lh b{display:block;font-size:13pt;color:#00142F;letter-spacing:.02em}.lh span{display:block;font-size:8.5pt;color:#444}
+.lh img{height:72px;width:auto}.lh b{display:block;font-size:13pt;color:#00142F;letter-spacing:.02em}.lh span{display:block;font-size:8.5pt;color:#444}
 .ft{border-top:1px solid #bbb;margin-top:10px;padding-top:4px;font-size:8pt;color:#666;text-align:center}
 h1{font-size:12pt;text-align:center;text-decoration:underline;margin:4px 0 12px}h1.brk{break-before:page}
 h2{font-size:10.5pt;text-align:center;text-decoration:underline;margin:14px 0 8px}
