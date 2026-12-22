@@ -53,24 +53,28 @@ export function compare(rooms, rows, day) {
   // 4) situação de cada reserva
   const out = groups.map((g) => {
     const paid = g.rooms.map((r) => cents(r.pago)), due = g.rooms.map((r) => cents(r.apagar));
-    const known = paid.some((v) => v != null);
-    const sheet = sum(paid, (v) => v), voucher = sum(g.rooms, (r) => cents(r.voucher)), owed = sum(due, (v) => Math.max(v, 0));
+    // O voucher conta como pago (combinado com o hotel): entra na soma da planilha.
+    const vouchers = g.rooms.map((r) => cents(r.voucher)), voucher = sum(vouchers, (v) => v);
+    const known = [...paid, ...vouchers].some((v) => v != null);
+    const sheet = sum(paid, (v) => v) + voucher, owed = sum(due, (v) => Math.max(v, 0));
     const pms = g.pms.length ? sum(g.pms, (x) => Math.round(Number(x.amount || 0) * 100)) : null;
     const issues = [], notes = [];
     let diff = null;
     if (pms == null) issues.push('so_rooming');
     else if (known) {
       diff = pms - sheet;
-      if (diff && diff === voucher) { diff = 0; notes.push(`Bate somando o voucher de ${brl(voucher)}`); }
       if (diff) issues.push('dif');
+      if (diff && diff === -voucher) notes.push('A diferença é o valor do voucher');
     }
     if (!known && pms != null) issues.push('verificar');
     if (owed > 0) issues.push('falta');
     g.rooms.forEach((r, i) => {
       if (r.pago && paid[i] == null) { notes.push(`PAGO na planilha: "${r.pago}"`); if (!issues.includes('verificar')) issues.push('verificar'); }
       if (r.apagar && due[i] == null) { notes.push(`À PAGAR na planilha: "${r.apagar}"`); if (!issues.includes('verificar')) issues.push('verificar'); }
-      if (due[i] < 0) notes.push(`À PAGAR negativo na planilha: ${brl(due[i])}`);
+      if (r.voucher && vouchers[i] == null) notes.push(`VOUCHER na planilha: "${r.voucher}"`);
     });
+    const credit = -sum(due, (v) => Math.min(v, 0));
+    if (credit > 0) notes.push(`Crédito do hóspede: ${brl(credit)}`);
     if (g.byRoom) notes.push(`Código diferente no TOTVS: ${[...new Set(g.pms.map((x) => baseOf(x.reservation)))].join(', ')} (${[...new Set(g.pms.map((x) => x.account).filter(Boolean))].join(', ')})`);
     if (g.otherDate) notes.push(`No TOTVS a entrada é ${br(g.otherDate)}`);
     const status = [...new Set(g.pms.map((x) => x.status).filter((s) => s && s !== 'Confirmada'))];
@@ -109,7 +113,7 @@ function draw() {
   $('pout').innerHTML = shown.length
     ? `<div class="ctable-wrap"><table class="ctable"><thead><tr><th>Apto</th><th>Cliente</th><th class="pnum">Rooming list</th><th class="pnum">TOTVS</th><th>Lançamentos no TOTVS</th><th>Situação</th></tr></thead><tbody>${shown.map((x) =>
       `<tr><td><b>${esc(x.aptos.join(', '))}</b></td><td>${esc(x.names.join(', '))}<small>${esc(x.code || 'sem recibo')}</small></td>
-        <td class="pnum">${x.sheet == null ? '—' : brl(x.sheet)}${x.voucher ? `<small>voucher ${brl(x.voucher)}</small>` : ''}</td><td class="pnum">${x.pms == null ? '—' : brl(x.pms)}</td>
+        <td class="pnum">${x.sheet == null ? '—' : brl(x.sheet)}${x.voucher ? `<small>com voucher de ${brl(x.voucher)}</small>` : ''}</td><td class="pnum">${x.pms == null ? '—' : brl(x.pms)}</td>
         <td>${x.payments.filter((p) => Number(p.amount)).map((p) => `<div>${esc(p.payment_type || 'Sem tipo')}: ${brl(Math.round(Number(p.amount) * 100))}${p.paid_on ? ` em ${br(p.paid_on)}` : ''}</div>`).join('') || '—'}</td>
         <td class="psit">${situation(x)}${x.notes.map((n) => `<small>${esc(n)}</small>`).join('')}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="help">Nenhuma reserva aqui.</p>';
