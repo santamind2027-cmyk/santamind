@@ -12,7 +12,7 @@ const when = (d) => {
 };
 const who = (s) => (s || '').replace(/\s*<[^>]*>$/, '') || s || '';
 
-let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null;
+let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false;
 
 const msg = (t) => { $('mmsg').textContent = t || ''; };
 
@@ -58,7 +58,15 @@ async function read(uid) {
     box.innerHTML = `<button type="button" class="btn mini mback" id="mback">← Voltar</button>
       <h3>${esc(m.subject)}</h3>
       <p class="mhead"><b>De:</b> ${esc(m.from)}<br><b>Para:</b> ${esc(m.to)}${m.cc ? `<br><b>Cc:</b> ${esc(m.cc)}` : ''}<br><b>Data:</b> ${m.date ? esc(new Date(m.date).toLocaleString('pt-BR')) : ''}</p>
+      <div class="brow mreplybar"><button type="button" class="btn mini" data-r="1">Responder</button>${m.cc || (m.to || '').includes(',') ? '<button type="button" class="btn mini" data-r="all">Responder a todos</button>' : ''}</div>
+      <form class="mreply" id="mreply" hidden>
+        <p class="help" id="mrto"></p>
+        <textarea id="mrtext" rows="7" maxlength="20000" aria-label="Sua resposta" placeholder="Escreva a sua resposta…"></textarea>
+        <div class="brow"><button class="btn pri" type="submit">Enviar resposta</button><button class="btn" type="button" data-r="x">Cancelar</button></div>
+        <p class="help" id="mrmsg" aria-live="polite"></p>
+      </form>
       ${atts}<div class="mbody"></div>`;
+    cur = m;
     const body = box.querySelector('.mbody');
     if (m.html) {
       // HTML do e-mail fica isolado: sem scripts e sem acesso ao hub. Links abrem em outra aba.
@@ -118,7 +126,37 @@ export function openMail() {
     $('msearch').addEventListener('submit', (e) => { e.preventDefault(); q = $('mq').value.trim(); load(); });
     $('mclear').addEventListener('click', () => { $('mq').value = ''; q = ''; load(); });
     $('mlist').addEventListener('click', (e) => { const b = e.target.closest('[data-uid]'); if (b) read(Number(b.dataset.uid)); });
-    $('mread').addEventListener('click', (e) => { if (e.target.id === 'mback') { $('mread').hidden = true; openUid = null; draw(); } });
+    $('mread').addEventListener('click', (e) => {
+      if (e.target.id === 'mback') { $('mread').hidden = true; openUid = null; draw(); return; }
+      const r = e.target.dataset?.r;
+      if (!r || !cur) return;
+      const f = $('mreply');
+      if (r === 'x') { f.hidden = true; return; }
+      replyAll = r === 'all';
+      const me = (st?.user || '').toLowerCase();
+      const strip = (s) => (s || '').split(',').map((x) => x.trim()).filter((x) => x && !x.toLowerCase().includes(me));
+      const to = cur.from;
+      const cc = replyAll ? [...strip(cur.to), ...strip(cur.cc)].filter((x) => x !== to) : [];
+      $('mrto').textContent = `Para: ${to}${cc.length ? ` · Cc: ${cc.join(', ')}` : ''} · Assunto: ${/^\s*(re|res)\s*:/i.test(cur.subject) ? cur.subject : `Re: ${cur.subject}`}`;
+      $('mrmsg').textContent = '';
+      f.hidden = false; $('mrtext').focus();
+    });
+    $('mread').addEventListener('submit', async (e) => {
+      if (e.target.id !== 'mreply') return;
+      e.preventDefault();
+      const t = $('mrtext').value.trim(), btn = e.submitter;
+      if (!t) { $('mrmsg').textContent = 'Escreva a resposta.'; return; }
+      btn.disabled = true; $('mrmsg').textContent = 'Enviando…';
+      try {
+        const r = await api.mailCall('reply', { uid: cur.uid, text: t, all: replyAll });
+        $('mreply').hidden = true; $('mrtext').value = '';
+        const bar = $('mread').querySelector('.mreplybar');
+        const note = document.createElement('p'); note.className = 'status on';
+        note.textContent = `Resposta enviada para ${[...r.to, ...r.cc].join(', ')}.${r.saved ? ' A cópia está em Enviados.' : ''}`;
+        bar.after(note);
+      } catch (x) { $('mrmsg').textContent = x.message; }
+      finally { btn.disabled = false; }
+    });
   }
   if (!st) status();
   else if (st.connected) load();
