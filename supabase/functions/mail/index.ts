@@ -1,4 +1,5 @@
-// Função "mail": a caixa de e-mail de cada pessoa da equipe, direto pelo IMAP (sem IA, não gasta crédito).
+// Função "mail": a caixa de e-mail de cada pessoa da equipe, direto pelo IMAP .
+// Ler, buscar e enviar não usam IA. A IA só entra em "triage" e "draft", quando a pessoa clica nos botões.
 // Cada usuário conecta o próprio e-mail; a senha vai para o cofre com o id do usuário e nunca volta ao navegador.
 // Ler não altera nada: a caixa é aberta em modo somente leitura, então nada é apagado nem marcado como lido.
 // Responder: a pessoa escreve e envia pela própria conta (SMTP, porta 465); a cópia vai para Enviados.
@@ -8,6 +9,8 @@ import PostalMime from "npm:postal-mime@2";
 import nodemailer from "npm:nodemailer@6";
 import MailComposer from "npm:nodemailer@6/lib/mail-composer/index.js";
 import { Buffer } from "node:buffer";
+import { AIError } from "../_shared/ai.ts";
+import { draft, htmlToText, type MailText, triage } from "../_shared/mail-ai.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -58,7 +61,7 @@ async function withImap<T>(cfg: Cfg, pass: string, fn: (c: ImapFlow) => Promise<
 const addr = (a?: { name?: string; address?: string }[]) =>
   (a ?? []).map((x) => (x.name ? `${x.name} <${x.address ?? ""}>` : x.address ?? "")).join(", ");
 
-async function list(c: ImapFlow, page: number, q: string) {
+async function list(c: ImapFlow, page: number, q: string, owner: string, account: string) {
   const box = await c.mailboxOpen("INBOX", { readOnly: true });
   const total = box.exists ?? 0;
   let seqs: number[];
@@ -70,7 +73,7 @@ async function list(c: ImapFlow, page: number, q: string) {
     seqs = [];
     for (let i = hi; i >= lo; i--) seqs.push(i);
   }
-  const items: unknown[] = [];
+  const items: { uid: number; [k: string]: unknown }[] = [];
   if (seqs.length) {
     for await (const m of c.fetch(seqs.join(","), { uid: true, envelope: true, flags: true, internalDate: true, size: true })) {
       items.push({
@@ -82,10 +85,57 @@ async function list(c: ImapFlow, page: number, q: string) {
       });
     }
   }
-  items.sort((a, b) => ((b as { uid: number }).uid - (a as { uid: number }).uid));
+  items.sort((a, b) => b.uid - a.uid);
+  const saved = await savedTriage(owner, account, String(box.uidValidity), items.map((i) => i.uid));
+  for (const i of items) Object.assign(i, saved.get(i.uid));
   const more = q ? false : total - (page + 1) * PAGE > 0;
   const status = await c.status("INBOX", { unseen: true }).catch(() => ({ unseen: undefined }));
   return { items, total, unseen: status.unseen ?? null, more };
+}
+
+const BATCH = 15; // e-mails por chamada de IA
+
+// Prioridades já guardadas. Se a consulta falhar, a caixa abre do mesmo jeito, só sem as etiquetas.
+async function savedTriage(owner: string, account: string, validity: string, uids: number[]) {
+  if (!uids.length) return new Map<number, { priority: string; summary: string }>();
+  const { data, error } = await admin.from("mail_triage").select("uid, priority, summary")
+    .eq("user_id", owner).eq("account", account).eq("uidvalidity", validity).in("uid", uids);
+  if (error) console.error("triage", error);
+  return new Map((data ?? []).map((r) => [Number(r.uid), { priority: r.priority as string, summary: r.summary as string }]));
+}
+
+// Texto das mensagens para a IA. Baixa só o começo de cada uma, para não trazer anexos.
+async function texts(c: ImapFlow, uids: number[], maxLength: number): Promise<MailText[]> {
+  const out: MailText[] = [];
+  for await (const m of c.fetch(uids.join(","), { uid: true, envelope: true, source: { start: 0, maxLength } }, { uid: true })) {
+    if (!m.source) continue;
+    const p = await PostalMime.parse(m.source);
+    out.push({
+      uid: m.uid,
+      from: addr(m.envelope?.from),
+      subject: m.envelope?.subject || "(sem assunto)",
+      date: m.envelope?.date ? new Date(m.envelope.date).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "",
+      text: p.text?.trim() || htmlToText(p.html ?? ""),
+    });
+  }
+  return out;
+}
+
+// Lê com a IA só o que ainda não tem prioridade guardada.
+async function organize(owner: string, cfg: Cfg, pass: string, uids: number[]) {
+  const { validity, done, mails } = await withImap(cfg, pass, async (c) => {
+    const box = await c.mailboxOpen("INBOX", { readOnly: true });
+    const validity = String(box.uidValidity);
+    const done = await savedTriage(owner, cfg.user, validity, uids);
+    const todo = uids.filter((u) => !done.has(u));
+    return { validity, done, mails: todo.length ? await texts(c, todo, 60000) : [] };
+  });
+  const fresh = await triage(admin, mails);
+  if (fresh.length) {
+    const { error } = await admin.from("mail_triage").upsert(fresh.map((t) => ({ user_id: owner, account: cfg.user, uidvalidity: validity, ...t })));
+    if (error) console.error("triage", error);
+  }
+  return { items: [...[...done].map(([uid, t]) => ({ uid, ...t })), ...fresh] };
 }
 
 async function read(c: ImapFlow, uid: number) {
@@ -215,9 +265,30 @@ Deno.serve(async (req) => {
         if (!text) throw new UserError("Escreva a resposta.");
         return json(await reply(cfg, pass, n, text, body.all === true));
       }
+      case "triage": {
+        const cfg = await getCfg(uid), pass = await getPw(uid);
+        if (!cfg || !pass) throw new UserError("Conecte o seu e-mail primeiro.");
+        const uids = [...new Set(Array.isArray(body.uids) ? body.uids.map(Number) : [])].filter((n) => Number.isInteger(n) && n > 0).slice(0, BATCH);
+        if (!uids.length) throw new UserError("Nenhuma mensagem para organizar.");
+        return json(await organize(uid, cfg, pass, uids));
+      }
+      case "draft": {
+        // Só escreve o texto para a pessoa revisar; o envio continua sendo a ação "reply".
+        const cfg = await getCfg(uid), pass = await getPw(uid);
+        if (!cfg || !pass) throw new UserError("Conecte o seu e-mail primeiro.");
+        const n = Number(body.uid);
+        if (!Number.isInteger(n) || n < 1) throw new UserError("Mensagem inválida.");
+        const [mail] = await withImap(cfg, pass, async (c) => {
+          await c.mailboxOpen("INBOX", { readOnly: true });
+          return await texts(c, [n], 300000);
+        });
+        if (!mail) throw new UserError("Mensagem não encontrada. Ela pode ter sido apagada ou movida.");
+        return json({ text: await draft(admin, mail, str(body.notes, 4000)) });
+      }
       case "disconnect": {
         await admin.rpc("secret_delete", { p_name: pwKey(uid) });
         await admin.from("settings").delete().eq("key", cfgKey(uid));
+        await admin.from("mail_triage").delete().eq("user_id", uid);
         return json({ ok: true });
       }
       case "list":
@@ -230,13 +301,13 @@ Deno.serve(async (req) => {
           return json(await withImap(cfg, pass, (c) => read(c, n)));
         }
         const page = Math.max(0, Math.min(200, Number(body.page) || 0));
-        return json(await withImap(cfg, pass, (c) => list(c, page, str(body.q, 100))));
+        return json(await withImap(cfg, pass, (c) => list(c, page, str(body.q, 100), uid, cfg.user)));
       }
       default:
         return json({ error: "Ação desconhecida." }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof AIError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Erro inesperado ao consultar o e-mail." }, 500);
   }
