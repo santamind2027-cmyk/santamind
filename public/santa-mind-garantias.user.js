@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Santa Mind – Garantias de reservas do TOTVS
 // @namespace    https://github.com/santamind2027-cmyk/santamind
-// @version      1.0.0
-// @description  Envia ao Santa Mind o relatório "Controle de Garantias de Reservas Previstas" do TOTVS PMS (próximos 30 dias, a cada hora).
+// @version      1.1.0
+// @description  Envia ao Santa Mind os relatórios "Controle de Garantias de Reservas Previstas" e "Receita de Hospedagem no Período (Analítico)" do TOTVS PMS (próximos 30 dias, a cada hora).
 // @match        https://gestaopms.totvshospitalidade.com/*
 // @run-at       document-start
 // @noframes
@@ -22,11 +22,10 @@
   const DAYS = [30, 15, 7]; // dias à frente; usa um período menor se o relatório passar do limite de linhas
   const EVERY_MIN = 60; // de quanto em quanto tempo atualiza
   const HOURS = [7, 23]; // só atualiza sozinho entre estes horários
-  const REPORT_ID = "26bffe47-fb3d-4311-a79f-2f4972b2e87c"; // Controle de Garantias de Reservas Previstas
-  const FILTERS_URL = `https://ebs.totvshospitalidade.com/report/api/FiltersReport/${REPORT_ID}?culture=pt-BR`;
+  const FILTERS_URL = "https://ebs.totvshospitalidade.com/report/api/FiltersReport";
   const REPORT_URL = "https://ebs.totvshospitalidade.com/report/MetabaseReport";
   const METABASE = "https://metabase.totvshospitalidade.com";
-  const SAVE_URL = "https://zrolohiliupyiuywtelz.supabase.co/rest/v1/rpc/pms_save_guarantees";
+  const SAVE_URL = "https://zrolohiliupyiuywtelz.supabase.co/rest/v1/rpc";
   const PUBLIC_KEY = "sb_publishable_gUtrDLAOKSfR2fDl9AmXvg_2i8sgB-h"; // chave pública do hub (a mesma que o site usa)
   const ROW_LIMIT = 2000; // o servidor de relatórios corta a tabela neste número de linhas
   // =====================================
@@ -75,9 +74,9 @@
 
   const ymd = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
-  const fetchTable = async (start, end) => {
+  const fetchTable = async (reportId, start, end) => {
     // a) login novo deste relatório, como o PMS faz
-    const r1 = await request("o TOTVS", { method: "GET", url: FILTERS_URL, headers: { Accept: "application/json", Authorization: authorization } });
+    const r1 = await request("o TOTVS", { method: "GET", url: `${FILTERS_URL}/${reportId}?culture=pt-BR`, headers: { Accept: "application/json", Authorization: authorization } });
     const login = ((r1.responseText || "").match(JWT_RE) || [])[0];
     if (!login) throw new Error("o TOTVS não liberou o relatório");
     // b) a página do relatório traz o login da tabela, já com o período escolhido
@@ -109,24 +108,51 @@
     if (/^-?\d+(\.\d{1,2})?$/.test(v)) return Number(v);
     throw new Error("um valor do relatório veio em formato novo");
   };
-  const COLUMNS = {
-    reservation: [/^n[o ]* ?reserva$/, text],
-    status: [/^status rsv$/, text],
-    uh: [/^uh$/, text],
-    date_in: [/^data in$/, date],
-    date_out: [/^data out$/, date],
-    guarantee_type: [/^tipo garantia$/, text],
-    guaranteed: [/^garantida$/, text],
-    guarantee_value: [/^valor garantia$/, number],
-    deadline: [/^deadline$/, text],
-    payment_type: [/^tipo pagamento$/, text],
-    amount: [/^valor lancado$/, number],
-    paid_on: [/^data$/, date],
-    account: [/^conta$/, text],
-  };
-  const toRows = ({ cols, rows }) => {
+  // Só as colunas que o hub usa saem do PMS
+  const REPORTS = [
+    {
+      name: "Garantias", // Controle de Garantias de Reservas Previstas
+      id: "26bffe47-fb3d-4311-a79f-2f4972b2e87c",
+      save: "pms_save_guarantees",
+      unit: "lançamentos de garantia",
+      columns: {
+        reservation: [/^n[o ]* ?reserva$/, text],
+        status: [/^status rsv$/, text],
+        uh: [/^uh$/, text],
+        date_in: [/^data in$/, date],
+        date_out: [/^data out$/, date],
+        guarantee_type: [/^tipo garantia$/, text],
+        guaranteed: [/^garantida$/, text],
+        guarantee_value: [/^valor garantia$/, number],
+        deadline: [/^deadline$/, text],
+        payment_type: [/^tipo pagamento$/, text],
+        amount: [/^valor lancado$/, number],
+        paid_on: [/^data$/, date],
+        account: [/^conta$/, text],
+      },
+    },
+    {
+      name: "Receita", // Receita de Hospedagem no Período (Analítico)
+      id: "4c039a07-efb5-4208-8717-10deb9f35ac5",
+      save: "pms_save_revenue",
+      unit: "linhas de receita",
+      columns: {
+        reservation: [/^reserva$/, text],
+        status: [/^statusrsvcompl$/, text],
+        uh: [/^uh$/, text],
+        guest: [/^hospede$/, text],
+        date_in: [/^datachegada$/, date],
+        date_out: [/^datapartida$/, date],
+        nights: [/^totalpernoites$/, number],
+        total_expected: [/^totalprev$/, number],
+        total_actual: [/^totalreal$/, number],
+        lodging_total: [/^receitahosptotal$/, number],
+      },
+    },
+  ];
+  const toRows = (columns, { cols, rows }) => {
     const names = cols.map((c) => plain(c.display_name || c.name));
-    const picks = Object.entries(COLUMNS).map(([key, [re, convert]]) => {
+    const picks = Object.entries(columns).map(([key, [re, convert]]) => {
       const i = names.findIndex((n) => re.test(n));
       if (i < 0) throw new Error(`o relatório mudou: falta a coluna ${key}`);
       return [key, i, convert];
@@ -135,11 +161,11 @@
   };
 
   // ---------- 4) Envia ao Santa Mind ----------
-  const save = async (key, start, end, rows) => {
+  const save = async (fn, key, start, end, rows) => {
     try {
       await request("o Santa Mind", {
         method: "POST",
-        url: SAVE_URL,
+        url: `${SAVE_URL}/${fn}`,
         headers: { "Content-Type": "application/json", apikey: PUBLIC_KEY },
         data: JSON.stringify({ p_key: key, p_start: start, p_end: end, p_rows: rows }),
       });
@@ -147,6 +173,21 @@
       if (/Chave inválida/.test(e.body || "")) throw new Error("a chave não vale mais. Gere outra na tela Pagamentos do hub");
       throw e;
     }
+  };
+
+  const ymdBr = (s) => s.split("-").reverse().join("/");
+  const syncReport = async (report, key, today) => {
+    const start = ymd(today);
+    let end, table;
+    for (const days of DAYS) {
+      end = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, 12));
+      table = await fetchTable(report.id, start, end);
+      if (table.rows.length < ROW_LIMIT) break;
+    }
+    if (table.rows.length >= ROW_LIMIT) throw new Error("o relatório passou do limite de linhas");
+    const rows = toRows(report.columns, table);
+    await save(report.save, key, start, end, rows);
+    return `${rows.length} ${report.unit}, até ${ymdBr(end)}`;
   };
 
   let running = false;
@@ -165,26 +206,24 @@
     if (!authorization) return show("Aguardando o login do PMS…", "wait");
     running = true;
     GM_setValue("lastTry", Date.now());
-    show("Atualizando as garantias…", "wait");
+    show("Atualizando os relatórios…", "wait");
     try {
       const today = new Date();
-      const start = ymd(today);
-      let end, table;
-      for (const days of DAYS) {
-        end = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, 12));
-        table = await fetchTable(start, end);
-        if (table.rows.length < ROW_LIMIT) break;
+      const done = [], failed = [];
+      // Um relatório com problema não impede o outro de atualizar
+      for (const report of REPORTS) {
+        try {
+          done.push(await syncReport(report, key, today));
+        } catch (e) {
+          console.warn(`[Santa Mind ${report.name}]`, e.message);
+          failed.push(`${report.name}: ${e.message}`);
+        }
       }
-      if (table.rows.length >= ROW_LIMIT) throw new Error("o relatório passou do limite de linhas");
-      const rows = toRows(table);
-      await save(key, start, end, rows);
       const when = today.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      const done = `Atualizado em ${when}: ${rows.length} lançamentos, até ${end.split("-").reverse().join("/")}.`;
-      GM_setValue("lastSync", { at: Date.now(), text: done });
-      show(done, "ok");
-    } catch (e) {
-      console.warn("[Santa Mind garantias]", e.message);
-      show(`Não deu certo: ${e.message}.`, "error");
+      const text = done.length ? `Atualizado em ${when}: ${done.join("; ")}.` : "";
+      if (failed.length) return show(`Não deu certo em ${failed.join("; ")}. ${text}`.trim(), "error");
+      GM_setValue("lastSync", { at: Date.now(), text });
+      show(text, "ok");
     } finally {
       running = false;
     }
