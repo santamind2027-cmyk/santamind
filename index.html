@@ -52,6 +52,7 @@
     <a class="btn lnk" id="goInsta" href="#instagram">Instagram</a>
     <a class="btn lnk" id="goContrato" href="#contratos">Contratos</a>
     <a class="btn lnk" id="goConf" href="#pagamentos" hidden>Pagamentos</a>
+    <a class="btn lnk" id="goGestao" href="#cartas">Gerenciamento</a>
     <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
     <button class="btn lnk" id="layoutBtn" type="button">Layout profissional</button>
@@ -126,6 +127,30 @@
         <li>Recarregue o PMS, clique em Santa Mind no canto inferior esquerdo, cole a chave e clique em Atualizar agora.</li>
       </ol>
       <p class="help">Depois disso, os dados se atualizam a cada hora, das 7h às 23h, enquanto o PMS estiver aberto e logado.</p>
+    </details>
+  </div>
+</section>
+
+<section id="gestaoView" class="settings" hidden aria-label="Gerenciamento">
+  <div class="shead"><h2 id="gtitle"></h2><p id="gdesc"></p></div>
+  <div class="spanel">
+    <nav class="ktabs" id="gtabs" aria-label="Funções do gerenciamento"></nav>
+    <form id="gfilter" class="cform">
+      <label class="cgrow">Buscar<input id="gq" type="search"></label>
+      <div class="brow"><button class="btn" type="submit">Atualizar</button></div>
+    </form>
+    <p id="gmsg" class="help" aria-live="polite"></p>
+    <div id="gout"></div>
+    <details id="groom" class="psetup" hidden>
+      <summary>Conferir com o rooming list</summary>
+      <p id="gnote" class="help"></p>
+      <form id="gperiod" class="cform">
+        <label>A partir de<input id="gmonth" type="month" required></label>
+        <label>Período<select id="gspan"><option value="1">1 mês</option><option value="3">3 meses</option></select></label>
+        <div class="brow"><button class="btn" type="submit">Conferir</button></div>
+      </form>
+      <p id="gbmsg" class="help" aria-live="polite"></p>
+      <div id="gbook"></div>
     </details>
   </div>
 </section>

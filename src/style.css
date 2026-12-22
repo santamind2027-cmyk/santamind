@@ -410,3 +410,9 @@ html.pro #layoutBtn{display:inline-flex}
 .btn.kdanger:hover{border-color:#ff8a96;color:#ff8a96}
 .kstsel{font:inherit;font-size:13px;font-weight:700;padding:4px 8px;border-radius:999px;border:1px solid var(--line);background:var(--navy);color:var(--white);cursor:pointer}
 .kstsel.kst-rascunho{color:var(--muted)}.kstsel.kst-enviado{color:var(--orange);border-color:rgba(240,132,22,.5)}.kstsel.kst-assinado{color:var(--lime);border-color:rgba(190,225,35,.5)}
+
+/* gerenciamento: cartas de crédito, remarcações e estornos */
+.kst.warn{background:rgba(240,132,22,.18);color:#ffb871}.kst.mute{background:rgba(255,255,255,.08);color:var(--muted)}
+.kst{white-space:nowrap}
+.cform select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white);font:inherit;font-size:16px;font-weight:400;color-scheme:dark}
+.pro #goGestao{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h11M19 7h1M4 17h1M9 17h11'/%3E%3Ccircle cx='17' cy='7' r='2'/%3E%3Ccircle cx='7' cy='17' r='2'/%3E%3C/svg%3E")}
