@@ -1,4 +1,4 @@
-// Aba E-mail: a caixa de entrada de cada pessoa, direto pelo IMAP. A IA só entra nos botões "Organizar com IA" e "Preparar resposta com IA".
+// Aba E-mail: a caixa de entrada de cada pessoa, direto pelo IMAP. A IA só entra nos botões de IA e nos horários que a pessoa ligar.
 import * as api from './api.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@ const when = (d) => {
 };
 const who = (s) => (s || '').replace(/\s*<[^>]*>$/, '') || s || '';
 
-let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false, organizing = false;
+let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false, organizing = false, sched = null, times = [];
 
 const msg = (t) => { $('mmsg').textContent = t || ''; };
 
@@ -29,7 +29,7 @@ const pending = () => items.filter((m) => !m.priority);
 function row(m) {
   return `<li><button type="button" class="mitem${m.unread ? ' unread' : ''}${m.uid === openUid ? ' on' : ''}" data-uid="${m.uid}">
     <span class="mfrom">${esc(who(m.from))}</span><span class="mdate">${esc(when(m.date))}</span>
-    <span class="msubj">${m.unread ? '<span class="sr">Não lida: </span>' : ''}${esc(m.subject)}</span>${m.summary ? `<span class="msum">${esc(m.summary)}</span>` : ''}</button></li>`;
+    <span class="msubj">${m.unread ? '<span class="sr">Não lida: </span>' : ''}${esc(m.subject)}</span>${m.summary ? `<span class="msum">${m.suggested ? '<span class="mtag">Resposta sugerida</span>' : ''}${esc(m.summary)}</span>` : ''}</button></li>`;
 }
 
 // Sem nenhuma prioridade, lista por data; depois de organizar, em grupos.
@@ -51,7 +51,7 @@ async function organize() {
       msg(`A IA está lendo os e-mails… ${i} de ${uids.length}`);
       const part = uids.slice(i, i + 15);
       const got = new Map((await api.mailCall('triage', { uids: part })).items.map((t) => [t.uid, t]));
-      for (const m of items) { const t = got.get(m.uid); if (t) { m.priority = t.priority; m.summary = t.summary; } }
+      for (const m of items) { const t = got.get(m.uid); if (t) { m.priority = t.priority; m.summary = t.summary; m.suggested = !!t.suggested; } }
       missed.push(...part.filter((u) => !got.has(u)));
       draw();
     }
@@ -63,14 +63,61 @@ async function organize() {
 async function prepare(btn) {
   const m = cur, f = $('mreply'), ta = $('mrtext'), out = $('mrmsg');
   if (f.hidden) openReply(false);
+  if (m.draft && !ta.value.trim()) { // já escrita na varredura: não gasta outra chamada
+    fillDraft(m.draft); m.draft = null; btn.textContent = 'Escrever outra com IA';
+    return;
+  }
   btn.disabled = true; out.textContent = 'A IA está escrevendo o rascunho…';
   try {
     const r = await api.mailCall('draft', { uid: m.uid, notes: ta.value.trim() });
     if (cur !== m || !ta.isConnected) return; // a pessoa já abriu outra mensagem
-    ta.value = r.text; ta.rows = 14;
-    out.textContent = /\[confirmar/i.test(r.text) ? 'Rascunho pronto. Complete os trechos [confirmar: …] antes de enviar.' : 'Rascunho pronto. Revise antes de enviar.';
+    fillDraft(r.text);
   } catch (e) { out.textContent = e.message; }
   finally { btn.disabled = false; }
+}
+
+function fillDraft(text) {
+  $('mrtext').value = text; $('mrtext').rows = 14;
+  $('mrmsg').textContent = /\[confirmar/i.test(text) ? 'Rascunho pronto. Complete os trechos [confirmar: …] antes de enviar.' : 'Rascunho pronto. Revise antes de enviar.';
+}
+
+/* ---------- varredura: na hora ou nos horários escolhidos ---------- */
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+function scanText(r) {
+  if (!r) return '';
+  const parts = [];
+  if (r.novos != null) parts.push(r.novos ? `${plural(r.novos, 'e-mail novo', 'e-mails novos')} (${plural(r.urgente, 'urgente', 'urgentes')})` : 'nenhum e-mail novo');
+  if (r.respostas) parts.push(plural(r.respostas, 'resposta sugerida', 'respostas sugeridas'));
+  if (r.faltam) parts.push(`${r.faltam} para a próxima varredura`);
+  if (r.erro) parts.push(`erro: ${r.erro}`);
+  return parts.join(', ');
+}
+
+function drawSched() {
+  if (!sched) return;
+  const auto = sched.enabled ? `Varredura automática às ${sched.times.join(', ')}.` : 'Varredura automática desligada.';
+  $('mlast').textContent = `${auto}${sched.last_run_at ? ` Última: ${new Date(sched.last_run_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}, ${scanText(sched.last_result)}` : ''}`;
+}
+function drawTimes() {
+  $('matimes').innerHTML = times.map((t) => `<li><button type="button" class="btn mini" data-t="${esc(t)}" aria-label="Remover ${esc(t)}">${esc(t)} ✕</button></li>`).join('');
+}
+async function loadSched() {
+  try { sched = await api.mailCall('schedule.get'); drawSched(); }
+  catch { /* a caixa funciona sem isto */ }
+}
+
+async function scanNow() {
+  const btn = $('mscan');
+  btn.disabled = true; btn.textContent = 'Vasculhando…';
+  msg('A IA está lendo os e-mails novos. Pode levar até 2 minutos.');
+  let done;
+  try {
+    const r = await api.mailCall('scan');
+    done = `Varredura pronta: ${scanText(r)}.`;
+  } catch (e) { done = e.message; }
+  await Promise.all([load(), loadSched()]);
+  msg(done);
+  btn.disabled = false; btn.textContent = 'Vasculhar agora';
 }
 
 function openReply(all) {
@@ -113,7 +160,7 @@ async function read(uid) {
     box.innerHTML = `<button type="button" class="btn mini mback" id="mback">← Voltar</button>
       <h3>${esc(m.subject)}</h3>
       <p class="mhead"><b>De:</b> ${esc(m.from)}<br><b>Para:</b> ${esc(m.to)}${m.cc ? `<br><b>Cc:</b> ${esc(m.cc)}` : ''}<br><b>Data:</b> ${m.date ? esc(new Date(m.date).toLocaleString('pt-BR')) : ''}</p>
-      <div class="brow mreplybar"><button type="button" class="btn mini pri" data-r="ai">Preparar resposta com IA</button><button type="button" class="btn mini" data-r="1">Responder</button>${m.cc || (m.to || '').includes(',') ? '<button type="button" class="btn mini" data-r="all">Responder a todos</button>' : ''}</div>
+      <div class="brow mreplybar"><button type="button" class="btn mini pri" data-r="ai">${m.draft ? 'Ver resposta sugerida' : 'Preparar resposta com IA'}</button><button type="button" class="btn mini" data-r="1">Responder</button>${m.cc || (m.to || '').includes(',') ? '<button type="button" class="btn mini" data-r="all">Responder a todos</button>' : ''}</div>
       <form class="mreply" id="mreply" hidden>
         <p class="help" id="mrto"></p>
         <textarea id="mrtext" rows="7" maxlength="20000" aria-label="Sua resposta" placeholder="Escreva a sua resposta, ou anote o que quer dizer e clique em Preparar resposta com IA…"></textarea>
@@ -148,7 +195,7 @@ async function status() {
     msg('');
     if (!st.connected) return showConnect(false);
     $('mconnect').hidden = true; $('mbox').hidden = false;
-    load();
+    load(); loadSched();
   } catch (e) { msg(e.message); }
 }
 
@@ -163,6 +210,7 @@ export function openMail() {
         $('mpass').value = '';
         st = { ...st, connected: true, user: r.user, host: $('mhost').value || st?.defaults?.host };
         $('mconnect').hidden = true; $('mbox').hidden = false; items = []; openUid = null; $('mread').hidden = true;
+        sched = null; loadSched();
         await load();
       } catch (err) { msg(err.message); }
       finally { btn.disabled = false; }
@@ -178,6 +226,32 @@ export function openMail() {
     });
     $('mreload').addEventListener('click', () => load());
     $('mai').addEventListener('click', organize);
+    $('mscan').addEventListener('click', scanNow);
+    $('mhours').addEventListener('click', async () => {
+      const f = $('mauto');
+      if (f.hidden && !sched) await loadSched();
+      f.hidden = !f.hidden; $('mhours').setAttribute('aria-expanded', String(!f.hidden));
+      if (f.hidden) return;
+      times = [...(sched?.times ?? [])];
+      $('maon').checked = !!sched?.enabled; $('madraft').checked = sched?.drafts !== false; $('mamsg').textContent = '';
+      drawTimes();
+    });
+    $('maadd').addEventListener('click', () => {
+      const t = $('matime').value;
+      if (!t) return;
+      times = [...new Set([...times, t])].sort(); drawTimes();
+    });
+    $('matimes').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { times = times.filter((t) => t !== b.dataset.t); drawTimes(); } });
+    $('mauto').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.submitter; if (btn) btn.disabled = true;
+      try {
+        sched = await api.mailCall('schedule.save', { enabled: $('maon').checked, times, drafts: $('madraft').checked });
+        drawSched();
+        $('mamsg').textContent = sched.enabled ? `Salvo. A caixa será vasculhada todos os dias às ${sched.times.join(', ')}.` : 'Salvo. A varredura automática está desligada.';
+      } catch (x) { $('mamsg').textContent = x.message; }
+      finally { if (btn) btn.disabled = false; }
+    });
     $('mmore').addEventListener('click', () => load(true));
     $('msearch').addEventListener('submit', (e) => { e.preventDefault(); q = $('mq').value.trim(); load(); });
     $('mclear').addEventListener('click', () => { $('mq').value = ''; q = ''; load(); });
@@ -201,6 +275,8 @@ export function openMail() {
       try {
         const r = await api.mailCall('reply', { uid: cur.uid, text: t, all: replyAll });
         $('mreply').hidden = true; $('mrtext').value = '';
+        const it = items.find((x) => x.uid === cur.uid);
+        if (it) { it.suggested = false; draw(); }
         const bar = $('mread').querySelector('.mreplybar');
         const note = document.createElement('p'); note.className = 'status on';
         note.textContent = `Resposta enviada para ${[...r.to, ...r.cc].join(', ')}.${r.saved ? ' A cópia está em Enviados.' : ''}`;
@@ -210,5 +286,5 @@ export function openMail() {
     });
   }
   if (!st) status();
-  else if (st.connected) load();
+  else if (st.connected) { load(); loadSched(); }
 }

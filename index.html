@@ -156,7 +156,7 @@
 </section>
 
 <section id="mailView" class="settings" hidden aria-label="E-mail">
-  <div class="shead"><h2>E-mail</h2><p>A sua caixa de entrada, direto do servidor de e-mail. Cada pessoa conecta o próprio e-mail e só vê a própria caixa. Ler não apaga nem marca nada como lido. A IA só lê os e-mails quando você clica em Organizar com IA ou em Preparar resposta com IA, e nada é enviado sem você.</p></div>
+  <div class="shead"><h2>E-mail</h2><p>A sua caixa de entrada, direto do servidor de e-mail. Cada pessoa conecta o próprio e-mail e só vê a própria caixa. Ler não apaga nem marca nada como lido. A IA só lê os e-mails quando você clica em um dos botões de IA ou nos horários que você ligar em Horários, e nada é enviado sem você.</p></div>
   <div class="spanel">
     <form id="mconnect" class="sform mconnect" hidden>
       <h3>Conectar o seu e-mail</h3>
@@ -176,8 +176,20 @@
     <div id="mbox" hidden>
       <div class="mtop">
         <p class="status on" id="mwho"></p>
-        <div class="brow"><button class="btn mini pri" type="button" id="mai" disabled>Organizar com IA</button><button class="btn mini" type="button" id="mreload">Atualizar</button><button class="btn mini" type="button" id="mchange">Trocar e-mail</button><button class="btn mini" type="button" id="mout">Desconectar</button></div>
+        <div class="brow"><button class="btn mini pri" type="button" id="mscan">Vasculhar agora</button><button class="btn mini" type="button" id="mhours" aria-expanded="false" aria-controls="mauto">Horários</button><button class="btn mini" type="button" id="mai" disabled>Organizar com IA</button><button class="btn mini" type="button" id="mreload">Atualizar</button><button class="btn mini" type="button" id="mchange">Trocar e-mail</button><button class="btn mini" type="button" id="mout">Desconectar</button></div>
       </div>
+      <p class="help" id="mlast"></p>
+      <form id="mauto" class="sform mauto" hidden>
+        <h3>Vasculhar a caixa sozinho</h3>
+        <p class="help">Nestes horários (de Brasília), todos os dias, a IA lê os e-mails não lidos dos últimos 3 dias, separa por prioridade e deixa a resposta sugerida. Você revisa e envia.</p>
+        <label class="chk"><input type="checkbox" id="maon"> Ligar a varredura automática</label>
+        <ul id="matimes" class="matimes" aria-label="Horários escolhidos"></ul>
+        <div class="brow"><input type="time" id="matime" step="300" value="08:00" aria-label="Novo horário"><button class="btn" type="button" id="maadd">Adicionar horário</button></div>
+        <label class="chk"><input type="checkbox" id="madraft"> Já escrever a resposta sugerida (gasta mais créditos)</label>
+        <p class="help">O texto dos e-mails novos é enviado ao serviço de IA cadastrado em Configurações, sem precisar de clique. Cada varredura lê até 30 e-mails e escreve até 10 respostas. Propaganda e avisos automáticos ficam sem resposta, para economizar.</p>
+        <div class="brow"><button class="btn pri" type="submit">Salvar horários</button></div>
+        <p class="help" id="mamsg" aria-live="polite"></p>
+      </form>
       <form id="msearch" class="dbar" role="search">
         <input id="mq" type="search" placeholder="Buscar por assunto, remetente ou texto…" aria-label="Buscar no e-mail">
         <button class="btn pri" type="submit">Buscar</button>

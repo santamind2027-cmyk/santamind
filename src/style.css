@@ -209,6 +209,11 @@ code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;ove
 .msum{grid-column:1/-1;font-size:13px;color:var(--muted);font-weight:400}
 .mgroup{position:sticky;top:0;z-index:1;padding:8px 12px;font-weight:700;font-size:13px;background:var(--navy3);border-bottom:1px solid var(--line);border-left:4px solid var(--muted)}
 .mgroup.p-urgente{border-left-color:var(--orange)}.mgroup.p-normal{border-left-color:var(--lime)}
+.mtag{display:inline-block;margin-right:6px;padding:0 8px;border-radius:999px;background:var(--navy3);color:var(--lime);font-size:12px;font-weight:700}
+.mauto{margin:0 0 12px;padding:16px;border:1px solid var(--line);border-radius:12px}
+.mauto .brow input{flex:0 0 auto;width:140px}
+.mauto label.chk{justify-content:flex-start}.mauto label.chk input{flex:none}.mauto .help{margin:0}
+.matimes{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .mdate{font-size:12px;white-space:nowrap}
 .mread{background:var(--navy);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
 .mread h3{font-size:20px;margin:8px 0}
