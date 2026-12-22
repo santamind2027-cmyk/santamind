@@ -63,6 +63,10 @@ Segredos ficam no Supabase Vault e só as funções do servidor conseguem ler.
 Na aba E-mail, a IA só é usada em dois botões: **Organizar com IA** (prioridade e resumo, guardados em `mail_triage` para não ler duas vezes)
 e **Preparar resposta com IA** (rascunho que a pessoa revisa e envia). Critérios e modelos de resposta ficam nas instruções do agente Email.
 
+**Vasculhar agora** e **Horários** fazem as duas coisas de uma vez com os e-mails não lidos dos últimos 3 dias. Os horários de cada pessoa ficam em
+`mail_schedule`; o `pg_cron` roda `mail_schedule_tick()` a cada 5 minutos e chama a função `mail` com uma senha do cofre (`mail_cron_secret`).
+Por isso a função `mail` é publicada com `verify_jwt` desligado: ela confere o login ou essa senha por conta própria.
+
 ## Gerenciamento: cartas de crédito, remarcações e estornos
 
 O agente **Gerenciamento** (`src/gestao.js`, `supabase/functions/_shared/gestao.ts`) só lê as planilhas, sem IA nas telas:
