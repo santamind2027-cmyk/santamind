@@ -2,12 +2,12 @@
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
+import { answerRooming, parseRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const FOLDER = "application/vnd.google-apps.folder";
 const MAX_FILE_CHARS = 6000;
-const MAX_TOTAL_CHARS = 14000;
 
 export class DriveError extends Error {}
 
@@ -153,7 +153,9 @@ const XLSX_MIME = /spreadsheetml|ms-excel/;
 const GSHEET = "application/vnd.google-apps.spreadsheet";
 
 function workbookText(buf: ArrayBuffer): string {
-  const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
+  return workbookText0(XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true }));
+}
+function workbookText0(wb: XLSX.WorkBook): string {
   const parts: string[] = [];
   for (const name of wb.SheetNames) {
     const ws = wb.Sheets[name];
@@ -206,70 +208,78 @@ function onlyDates(text: string, dates: Day[]): { text: string; hits: number } {
 
 const fmtDay = (x: Day) => `${String(x.d).padStart(2, "0")}/${String(x.m).padStart(2, "0")}/${x.y}`;
 
-// Monta o trecho de contexto que vai para o agente: arquivos da pasta, os escolhidos e o conteúdo útil deles.
+// Escolhe o ano quando a pergunta cita só o mês: meses que já passaram há mais de 2 meses são do ano que vem.
+function yearFor(m: number, today: Day): number {
+  return m >= today.m - 2 ? today.y : today.y + 1;
+}
+
+// Acha o arquivo do mês: primeiro a pasta do ano (ex.: "2026") dentro da pasta do hub, depois o arquivo com o nome do mês.
+async function monthFile(token: string, root: string | undefined, m: number, y: number): Promise<{ file?: DriveFile; where: string }> {
+  const base = { fields: FIELDS, includeItemsFromAllDrives: "true", corpora: "allDrives", pageSize: "100" };
+  const name = MONTHS[m - 1];
+  let folders: string[] | null = null, where = "Drive";
+  if (root) {
+    const kids: DriveFile[] = (await (await api(token, "/files", { ...base, q: `'${q(root)}' in parents and mimeType = '${FOLDER}' and trashed = false` })).json()).files ?? [];
+    const yearDir = kids.find((f) => f.name.includes(String(y)));
+    folders = yearDir ? await folderTree(token, yearDir.id) : await folderTree(token, root);
+    where = yearDir ? `pasta ${yearDir.name}` : "pasta do hub";
+  }
+  const scope = [`trashed = false`, `mimeType != '${FOLDER}'`, `name contains '${name === "MARCO" ? "MAR" : name}'`];
+  if (folders) scope.push(`(${folders.map((id) => `'${q(id)}' in parents`).join(" or ")})`);
+  const found: DriveFile[] = (await (await api(token, "/files", { ...base, q: scope.join(" and "), orderBy: "modifiedTime desc" })).json()).files ?? [];
+  const ok = found.filter((f) => strip(f.name.toUpperCase()).includes(name) && (XLSX_MIME.test(f.mimeType) || f.mimeType === GSHEET));
+  const pool = ok.length ? ok : found.filter((f) => strip(f.name.toUpperCase()).includes(name));
+  // Prefere o arquivo com o ano no nome e que não seja "Cópia de ...".
+  const score = (f: DriveFile) => (f.name.includes(String(y)) ? 2 : 0) + (/^c[oó]pia/i.test(f.name) ? 0 : 1);
+  const file = [...pool].sort((x, z) => score(z) - score(x))[0];
+  return { file, where };
+}
+
+async function workbook(token: string, f: DriveFile): Promise<XLSX.WorkBook | null> {
+  let buf: ArrayBuffer;
+  if (f.mimeType === GSHEET) buf = await (await api(token, `/files/${f.id}/export`, { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })).arrayBuffer();
+  else if (XLSX_MIME.test(f.mimeType)) buf = await (await api(token, `/files/${f.id}`, { alt: "media" })).arrayBuffer();
+  else return null;
+  return XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
+}
+
+// Monta o trecho de contexto que vai para o agente: vai na pasta do ano, abre o arquivo do mês e
+// já responde no código o que dá para contar (chegadas, saídas, hospedados, busca por nome/apto/grupo).
 export async function driveContext(admin: SupabaseClient, message: string): Promise<string> {
   const token = await driveToken(admin);
   const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
   const folder = (g?.value as { folder_id?: string; folder_name?: string } | undefined) ?? {};
 
-  const scope: string[] = ["trashed = false", `mimeType != '${FOLDER}'`];
-  if (folder.folder_id) {
-    const tree = await folderTree(token, folder.folder_id);
-    scope.push(`(${tree.map((id) => `'${q(id)}' in parents`).join(" or ")})`);
-  }
-  const base = { fields: FIELDS, includeItemsFromAllDrives: "true", corpora: "allDrives" };
-  const where = folder.folder_id ? `na pasta "${folder.folder_name ?? folder.folder_id}" do Google Drive (e subpastas)` : "no Google Drive conectado";
-
   const today = todaySP();
   const dates = datesIn(message, today);
-  const months = monthsIn(message, dates);
-
-  // Com pasta escolhida: lista tudo (só nomes), para a IA saber o que existe.
-  let all: DriveFile[] = [];
-  if (folder.folder_id) {
-    all = (await (await api(token, "/files", { ...base, q: scope.join(" and "), pageSize: "200", orderBy: "modifiedTime desc" })).json()).files ?? [];
-  }
-
-  // 1) Planilha do mês pedido (ex.: "DEZEMBRO 2026"); 2) palavras do pedido; 3) mais recentes.
-  const picked: DriveFile[] = [];
-  const add = (f?: DriveFile) => { if (f && !picked.some((p) => p.id === f.id)) picked.push(f); };
-  const byName = (f: DriveFile) => strip(f.name.toUpperCase());
-  for (const m of months) {
-    const pool = all.length ? all : (await (await api(token, "/files", { ...base, q: `${scope.join(" and ")} and name contains '${m.name === "MARCO" ? "MAR" : m.name}'`, pageSize: "20" })).json()).files ?? [];
-    const sameMonth = pool.filter((f: DriveFile) => byName(f).includes(m.name));
-    add(sameMonth.find((f: DriveFile) => m.y && byName(f).includes(String(m.y))) ?? sameMonth[0]);
-  }
+  // Meses pedidos: os das datas citadas e os nomes de meses (com o ano dito, ou o mais provável).
+  const targets: { m: number; y: number }[] = [];
+  const addT = (m: number, y: number) => { if (!targets.some((t) => t.m === m && t.y === y)) targets.push({ m, y }); };
+  for (const d of dates) addT(d.m, d.y);
+  for (const x of monthsIn(message, [])) { const m = MONTHS.indexOf(x.name) + 1; addT(m, x.y ?? yearFor(m, today)); }
+  if (!targets.length) addT(today.m, today.y);
   const words = keywords(message);
-  if (words.length && picked.length < 3) {
-    const match = words.map((w) => `name contains '${q(w)}' or fullText contains '${q(w)}'`).join(" or ");
-    const found: DriveFile[] = (await (await api(token, "/files", { ...base, q: `${scope.join(" and ")} and (${match})`, pageSize: "10" })).json()).files ?? [];
-    found.forEach(add);
-  }
-  if (!picked.length) {
-    const recent = all.length ? all : (await (await api(token, "/files", { ...base, q: scope.join(" and "), orderBy: "modifiedTime desc", pageSize: "10" })).json()).files ?? [];
-    recent.slice(0, 2).forEach(add);
-  }
 
-  const list = (all.length ? all : picked).slice(0, 80);
-  if (!list.length) return `Busca ${where}: nenhum arquivo encontrado.`;
-  let out = `Arquivos ${where} (${list.length}${all.length > 80 ? " de " + all.length : ""}):\n` +
-    list.map((f) => `- ${f.name} (alterado em ${f.modifiedTime?.slice(0, 10) ?? "?"})`).join("\n");
-  if (dates.length) out += `\n\nDatas do pedido: ${dates.map(fmtDay).join(", ")}.`;
-
-  let total = 0;
-  for (const f of picked.slice(0, 3)) {
-    if (total >= MAX_TOTAL_CHARS) break;
+  let out = `Hoje é ${fmtDay(today)}.`;
+  for (const t of targets.slice(0, 2)) {
+    const label = `${MONTHS[t.m - 1]} ${t.y}`;
+    const { file, where } = await monthFile(token, folder.folder_id, t.m, t.y);
+    if (!file) { out += `\n\n--- ${label}: não encontrei o arquivo desse mês (procurei na ${where} da pasta "${folder.folder_name ?? "do Drive"}").`; continue; }
     try {
-      const raw = await readText(token, f);
-      if (raw === null) { out += `\n\n--- ${f.name}: conteúdo não lido (formato ${f.mimeType}; PDF e Word ainda não são lidos).`; continue; }
-      const { text, hits } = onlyDates(raw, dates);
-      if (hits === 0) { out += `\n\n--- ${f.name} (${f.webViewLink ?? ""}): nenhuma linha com ${dates.map(fmtDay).join(" ou ")}.`; continue; }
-      const room = Math.min(hits > 0 ? MAX_FILE_CHARS * 2 : MAX_FILE_CHARS, MAX_TOTAL_CHARS - total);
-      const cut = text.slice(0, room);
-      total += cut.length;
-      out += `\n\n--- ${hits > 0 ? `Linhas de ${dates.map(fmtDay).join(", ")} em` : "Conteúdo de"} "${f.name}" (${f.webViewLink ?? ""})${cut.length < text.length ? " (cortado por tamanho)" : ""}:\n${cut}`;
+      const wb = await workbook(token, file);
+      const rooms = wb ? parseRooming(wb) : null;
+      const head = `\n\n--- Arquivo "${file.name}" (${where}; ${file.webViewLink ?? ""})`;
+      if (rooms) {
+        const days = dates.filter((d) => d.m === t.m && d.y === t.y).map((d) => d.d);
+        out += `${head}, rooming list lido e conferido pelo sistema:\n${answerRooming(rooms, t.m, days, words)}`;
+      } else {
+        const raw = wb ? workbookText0(wb) : await readText(token, file);
+        const { text, hits } = onlyDates(raw ?? "", dates);
+        const cut = (hits === 0 ? raw ?? "" : text).slice(0, MAX_FILE_CHARS * 2);
+        out += `${head}:\n${cut}`;
+      }
     } catch (e) {
-      out += `\n\n--- ${f.name}: não consegui ler (${(e as Error).message}).`;
+      out += `\n\n--- ${file.name}: não consegui ler (${(e as Error).message}).`;
     }
   }
   return out;
