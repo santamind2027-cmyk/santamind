@@ -155,6 +155,8 @@ export async function saveAgent(id, patch) {
 
 // Consulta rápida do rooming list (sem IA).
 export const roomingCall = (payload) => driveCall('rooming', payload);
+// Todas as reservas dos meses que o período toca, com datas completas (conferência de pagamentos).
+export const roomingPeriod = (from, to) => driveCall('rooming.period', { from, to });
 
 // Contratos de grupo e dados do hotel para o papel timbrado.
 export async function loadHotel() {

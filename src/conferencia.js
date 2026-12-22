@@ -1,4 +1,4 @@
-// Conferência de pagamentos do agente Reservas (sem IA): compara, por data de chegada,
+// Conferência de pagamentos do agente Reservas (sem IA): compara, por período,
 // os valores do rooming list (Drive) com os lançamentos do TOTVS PMS. Só administradores.
 import * as api from './api.js';
 
@@ -22,7 +22,14 @@ const codesOf = (recibo) => String(recibo ?? '').toUpperCase().split(/[^A-Z0-9]+
 const baseOf = (reservation) => String(reservation).toUpperCase().replace(/-\d+$/, '');
 const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
 
-export function compare(rooms, rows, day) {
+// Período: chega em "from" ou depois e sai até "to". Sem "to", vale quem chega exatamente em "from".
+export const inPeriod = (dIn, dOut, from, to) => (to ? dIn >= from && dOut <= to : dIn === from);
+const stay = (a, b) => `${br(a)} a ${br(b)}`;
+
+// all: reservas do rooming list; rows: lançamentos do TOTVS; cover: período que os dados do TOTVS cobrem.
+export function compare(all, rows, from, to, cover) {
+  const rooms = all.filter((r) => inPeriod(r.entrada, r.saida, from, to));
+  const pmsIn = (x) => inPeriod(x.date_in, x.date_out, from, to);
   // 1) junta as linhas da planilha que têm código em comum (um código pode ter vários quartos)
   const groups = [];
   for (const r of rooms) {
@@ -36,19 +43,25 @@ export function compare(rooms, rows, day) {
     }
     codes.forEach((c) => g.codes.add(c)); g.rooms.push(r);
   }
-  // 2) acha os lançamentos do TOTVS pelo código; vale a chegada do dia, ou outra data se só houver em outra
+  // 2) acha os lançamentos do TOTVS pelo código; vale o que está no período, ou outra data se só houver em outra
   const used = new Set();
   const take = (g, list) => { g.pms = list; list.forEach((x) => used.add(x)); };
   for (const g of groups) {
-    const all = rows.filter((x) => g.codes.has(baseOf(x.reservation)));
-    const today = all.filter((x) => x.date_in === day);
-    take(g, today.length ? today : all);
-    if (all.length && !today.length) g.otherDate = all[0].date_in;
+    const found = rows.filter((x) => g.codes.has(baseOf(x.reservation)));
+    const inside = found.filter(pmsIn);
+    take(g, inside.length ? inside : found);
   }
-  // 3) sem código igual: tenta o mesmo apartamento na mesma chegada, se só houver uma reserva possível
+  // 3) sem código igual: tenta o mesmo apartamento nas mesmas datas, se só houver uma reserva possível
   for (const g of groups.filter((x) => !x.pms.length)) {
-    const free = rows.filter((x) => x.date_in === day && !used.has(x) && g.rooms.some((r) => r.apto && r.apto === x.uh));
+    const free = rows.filter((x) => !used.has(x) && g.rooms.some((r) => r.apto && r.apto === x.uh && r.entrada === x.date_in && r.saida === x.date_out));
     if (new Set(free.map((x) => baseOf(x.reservation))).size === 1) { take(g, free); g.byRoom = true; }
+  }
+  // Grupo com vários quartos em que um deles tem outro código no TOTVS: junta só se assim a soma fechar.
+  const paidOf = (g) => sum(g.rooms, (r) => (cents(r.pago) || 0) + (cents(r.voucher) || 0));
+  const amountOf = (list) => sum(list, (x) => Math.round(Number(x.amount || 0) * 100));
+  for (const g of groups.filter((x) => x.rooms.length > 1 && x.pms.length && amountOf(x.pms) < paidOf(x))) {
+    const extra = rows.filter((x) => !used.has(x) && g.rooms.some((r) => r.apto && r.apto === x.uh && r.entrada === x.date_in && r.saida === x.date_out));
+    if (extra.length && amountOf([...g.pms, ...extra]) === paidOf(g)) { take(g, [...g.pms, ...extra]); g.byRoom = true; g.extra = extra; }
   }
   // 4) situação de cada reserva
   const out = groups.map((g) => {
@@ -60,7 +73,7 @@ export function compare(rooms, rows, day) {
     const pms = g.pms.length ? sum(g.pms, (x) => Math.round(Number(x.amount || 0) * 100)) : null;
     const issues = [], notes = [];
     let diff = null;
-    if (pms == null) issues.push('so_rooming');
+    if (pms == null) issues.push(g.rooms.some((r) => r.entrada >= cover.start && r.entrada <= cover.end) ? 'so_rooming' : 'sem_dados');
     else if (known) {
       diff = pms - sheet;
       if (diff) issues.push('dif');
@@ -75,30 +88,35 @@ export function compare(rooms, rows, day) {
     });
     const credit = -sum(due, (v) => Math.min(v, 0));
     if (credit > 0) notes.push(`Crédito do hóspede: ${brl(credit)}`);
-    if (g.byRoom) notes.push(`Código diferente no TOTVS: ${[...new Set(g.pms.map((x) => baseOf(x.reservation)))].join(', ')} (${[...new Set(g.pms.map((x) => x.account).filter(Boolean))].join(', ')})`);
-    if (g.otherDate) notes.push(`No TOTVS a entrada é ${br(g.otherDate)}`);
+    if (g.byRoom) notes.push(`Código diferente no TOTVS: ${[...new Set((g.extra || g.pms).map((x) => baseOf(x.reservation)))].join(', ')} (${[...new Set((g.extra || g.pms).map((x) => x.account).filter(Boolean))].join(', ')})`);
+    const dates = new Set(g.rooms.map((r) => stay(r.entrada, r.saida)));
+    const other = [...new Set(g.pms.map((x) => stay(x.date_in, x.date_out)))].filter((d) => !dates.has(d));
+    if (other.length) notes.push(`Datas no TOTVS: ${other.join(', ')}`);
+    const outside = all.filter((r) => !rooms.includes(r) && codesOf(r.recibo).some((c) => g.codes.has(c)));
+    if (outside.length && issues.includes('dif')) notes.push(`O mesmo código tem quarto fora do período: ${outside.map((r) => `${r.apto} (${stay(r.entrada, r.saida)})`).join(', ')}`);
     const status = [...new Set(g.pms.map((x) => x.status).filter((s) => s && s !== 'Confirmada'))];
     if (status.length) notes.push(`No TOTVS: ${status.join(', ')}`);
-    return { aptos: [...new Set(g.rooms.map((r) => r.apto))], names: [...new Set(g.rooms.map((r) => r.cliente))], code: [...g.codes].join(', '), sheet: known ? sheet : null, voucher, pms, diff, owed, payments: g.pms, issues, notes };
+    return { stays: [...dates], aptos: [...new Set(g.rooms.map((r) => r.apto))], names: [...new Set(g.rooms.map((r) => r.cliente))], code: [...g.codes].join(', '), sheet: known ? sheet : null, voucher, pms, diff, owed, payments: g.pms, issues, notes };
   });
-  // 5) o que está no TOTVS nesse dia e não está na planilha
+  // 5) o que está no TOTVS no período e não está na planilha
   const rest = new Map();
-  for (const x of rows) if (x.date_in === day && !used.has(x)) { const k = baseOf(x.reservation); rest.set(k, [...(rest.get(k) || []), x]); }
+  for (const x of rows) if (pmsIn(x) && !used.has(x)) { const k = baseOf(x.reservation); rest.set(k, [...(rest.get(k) || []), x]); }
   for (const [code, list] of rest) {
-    out.push({ aptos: [...new Set(list.map((x) => x.uh).filter(Boolean))], names: [...new Set(list.map((x) => x.account).filter(Boolean))], code, sheet: null, voucher: 0, pms: sum(list, (x) => Math.round(Number(x.amount || 0) * 100)), diff: null, owed: 0, payments: list, issues: ['so_totvs'], notes: [] });
+    const elsewhere = [...new Set(all.filter((r) => codesOf(r.recibo).includes(code)).map((r) => `${r.apto} (${stay(r.entrada, r.saida)})`))];
+    out.push({ stays: [...new Set(list.map((x) => stay(x.date_in, x.date_out)))], aptos: [...new Set(list.map((x) => x.uh).filter(Boolean))], names: [...new Set(list.map((x) => x.account).filter(Boolean))], code, sheet: null, voucher: 0, pms: sum(list, (x) => Math.round(Number(x.amount || 0) * 100)), diff: null, owed: 0, payments: list, issues: ['so_totvs'], notes: elsewhere.length ? [`No rooming list está em: ${elsewhere.join(', ')}`] : [] });
   }
   return out.sort((a, b) => a.aptos.join().localeCompare(b.aptos.join(), 'pt-BR', { numeric: true }));
 }
 
 /* ---------- tela ---------- */
 const VIEWS = [
-  ['todas', 'Reservas', 'com chegada no dia', () => true],
+  ['todas', 'Reservas', 'no período', () => true],
   ['ok', 'Tudo certo', 'valores batem, nada a pagar', (x) => !x.issues.length],
   ['dif', 'Não bate', 'valores diferentes', (x) => x.issues.includes('dif')],
   ['falta', 'Falta pagar', 'À PAGAR na planilha', (x) => x.issues.includes('falta')],
-  ['verificar', 'Conferir à mão', 'só em um lado ou sem valor', (x) => x.issues.some((i) => /^(so_|verificar)/.test(i))],
+  ['verificar', 'Conferir à mão', 'só em um lado ou sem valor', (x) => x.issues.some((i) => /^(so_|sem_|verificar)/.test(i))],
 ];
-const LABEL = { so_rooming: 'Não achei no TOTVS', so_totvs: 'Não está no rooming list', verificar: 'Conferir o valor na planilha' };
+const LABEL = { so_rooming: 'Não achei no TOTVS', so_totvs: 'Não está no rooming list neste período', sem_dados: 'O TOTVS ainda não trouxe esta data', verificar: 'Conferir o valor na planilha' };
 let ready = false, list = [], view = 'todas', turn = 0;
 
 const situation = (x) => {
@@ -111,8 +129,8 @@ function draw() {
     `<button type="button" class="cstat${view === k ? ' on' : ''}" data-k="${k}" aria-pressed="${view === k}"><span>${label}</span><b>${list.filter(test).length}</b><small>${note}</small></button>`).join('');
   const shown = list.filter(VIEWS.find(([k]) => k === view)[3]);
   $('pout').innerHTML = shown.length
-    ? `<div class="ctable-wrap"><table class="ctable"><thead><tr><th>Apto</th><th>Cliente</th><th class="pnum">Rooming list</th><th class="pnum">TOTVS</th><th>Lançamentos no TOTVS</th><th>Situação</th></tr></thead><tbody>${shown.map((x) =>
-      `<tr><td><b>${esc(x.aptos.join(', '))}</b></td><td>${esc(x.names.join(', '))}<small>${esc(x.code || 'sem recibo')}</small></td>
+    ? `<div class="ctable-wrap"><table class="ctable"><thead><tr><th>Apto</th><th>Cliente</th><th>Período</th><th class="pnum">Rooming list</th><th class="pnum">TOTVS</th><th>Lançamentos no TOTVS</th><th>Situação</th></tr></thead><tbody>${shown.map((x) =>
+      `<tr><td><b>${esc(x.aptos.join(', '))}</b></td><td>${esc(x.names.join(', '))}<small>${esc(x.code || 'sem recibo')}</small></td><td>${x.stays.map(esc).join('<br>')}</td>
         <td class="pnum">${x.sheet == null ? '—' : brl(x.sheet)}${x.voucher ? `<small>com voucher de ${brl(x.voucher)}</small>` : ''}</td><td class="pnum">${x.pms == null ? '—' : brl(x.pms)}</td>
         <td>${x.payments.filter((p) => Number(p.amount)).map((p) => `<div>${esc(p.payment_type || 'Sem tipo')}: ${brl(Math.round(Number(p.amount) * 100))}${p.paid_on ? ` em ${br(p.paid_on)}` : ''}</div>`).join('') || '—'}</td>
         <td class="psit">${situation(x)}${x.notes.map((n) => `<small>${esc(n)}</small>`).join('')}</td></tr>`).join('')}</tbody></table></div>`
@@ -120,22 +138,29 @@ function draw() {
 }
 
 async function run() {
-  const day = $('pdate').value, mine = ++turn;
-  if (!day) return;
-  $('pbox').hidden = true; $('pmsg').textContent = 'Lendo o rooming list e o TOTVS…';
+  const from = $('pfrom').value, to = $('pto').value, mine = ++turn;
+  if (!from) return;
+  $('pbox').hidden = true;
+  if (to && to < from) { $('pmsg').textContent = 'A data de saída precisa ser depois da chegada.'; return; }
+  $('pmsg').textContent = 'Lendo o rooming list e o TOTVS…';
   try {
     const { rows, sync } = await api.loadGuarantees();
     if (mine !== turn) return;
     $('psetup').open = !sync;
     if (!sync) { $('pmsg').textContent = 'Ainda não chegou nenhum dado do TOTVS. Siga os passos em "Ligar ao TOTVS".'; return; }
-    const when = new Date(sync.synced_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const stale = Date.now() - new Date(sync.synced_at) > STALE_MS;
-    if (day < sync.period_start || day > sync.period_end) { $('pmsg').textContent = `Os dados do TOTVS vão de ${br(sync.period_start)} a ${br(sync.period_end)}. Escolha uma chegada nesse período.`; return; }
-    const r = await api.roomingCall({ date: day });
+    const cover = { start: sync.period_start, end: sync.period_end }, last = to || from;
+    if (last < cover.start || from > cover.end) { $('pmsg').textContent = `Os dados do TOTVS vão de ${br(cover.start)} a ${br(cover.end)}. Escolha um período dentro dessas datas.`; return; }
+    const r = await api.roomingPeriod(from, last);
     if (mine !== turn) return;
-    list = compare(r.dia.chegadas.lista, rows, day); view = 'todas';
-    $('pinfo').className = stale ? 'status off' : 'help';
-    $('pinfo').textContent = `Rooming list: ${r.arquivo.nome}. TOTVS atualizado em ${when}.${stale ? ' Para atualizar, abra o PMS e entre com seu login.' : ''}`;
+    list = compare(r.reservas, rows, from, to, cover); view = 'todas';
+    const when = new Date(sync.synced_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const warn = [
+      Date.now() - new Date(sync.synced_at) > STALE_MS && 'Para atualizar o TOTVS, abra o PMS e entre com seu login.',
+      (from < cover.start || last > cover.end) && `O TOTVS só trouxe chegadas de ${br(cover.start)} a ${br(cover.end)}. O resto do período não dá para conferir.`,
+      r.faltando.length && `Não encontrei o rooming list de ${r.faltando.join(' nem de ')}.`,
+    ].filter(Boolean);
+    $('pinfo').className = warn.length ? 'status off' : 'help';
+    $('pinfo').textContent = [`Rooming list: ${r.arquivos.join(', ')}. TOTVS atualizado em ${when}.`, ...warn].join(' ');
     $('pmsg').textContent = ''; $('pbox').hidden = false;
     draw();
   } catch (e) { if (mine === turn) $('pmsg').textContent = `Não consegui conferir: ${e.message}`; }
@@ -145,7 +170,8 @@ export function openConferencia() {
   if (ready) return;
   ready = true;
   $('pscript').href = `${import.meta.env.BASE_URL}santa-mind-garantias.user.js`;
-  $('pdate').value = iso(new Date(Date.now() + 86400000));
+  $('pfrom').value = iso(new Date(Date.now() + 86400000));
+  $('pfrom').addEventListener('change', () => { $('pto').min = $('pfrom').value; });
   $('pform').addEventListener('submit', (e) => { e.preventDefault(); run(); });
   $('pcards').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { view = b.dataset.k; draw(); } });
   $('pkeybtn').addEventListener('click', async () => {
