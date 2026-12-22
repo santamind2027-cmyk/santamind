@@ -392,3 +392,15 @@ html.pro #layoutBtn{display:inline-flex}
 .agsethead{display:flex;align-items:center;gap:10px}.agsethead b{font-size:16px}.agsethead small{color:var(--muted)}
 .agsethead .av{border-radius:10px;display:grid;place-items:center;flex:none}
 .agset textarea{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--navy);color:var(--white);resize:vertical}
+/* Gestão de contratos */
+.ktabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-4px 0 16px}
+.ktabs a{padding:10px 14px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ktabs a:hover{color:var(--white)}.ktabs a.on{color:var(--white);border-bottom-color:var(--lime)}
+#kfilter select{min-height:40px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--navy);color:var(--white);font:inherit}
+.ktablewrap{overflow-x:auto}
+.ktable td small{color:var(--muted)}
+.ktable .kacts{white-space:nowrap}.ktable .kacts .btn{margin:2px 4px 2px 0;min-height:32px;padding:4px 10px}
+.kst{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12.5px;font-weight:700}
+.kst.on{background:rgba(190,225,35,.14);color:var(--lime)}.kst.off{background:rgba(172,51,65,.2);color:#ff8a96}
+.ktable tr.kcanc td:not(.kacts){opacity:.6}
+.btn.kdanger:hover{border-color:#ff8a96;color:#ff8a96}

@@ -159,6 +159,7 @@ table.sum{border-collapse:collapse;margin:0 0 10px}table.sum td{padding:2px 16px
 ul.parc{columns:2;margin:0 0 8px;padding-left:18px;font-size:10pt}
 ol.al{list-style:lower-alpha;margin:0 0 10px 28px;padding:0;text-align:justify}ol.al li{margin-bottom:6px}
 .sign{break-inside:avoid;margin-top:24px}.sign>div{width:70%;margin:44px auto 0;text-align:center}.sign span{display:block;border-top:1px solid #111;margin-bottom:4px}.sign b,.sign small{display:block}
+.canc{border:3px solid #b00000;color:#b00000;font:700 16pt Arial;text-align:center;padding:6px;margin:0 0 12px}
 .sign .tw{display:flex;gap:24px;width:100%}.sign .tw>div{flex:1;margin-top:40px;text-align:center}`;
 
 // Tipos novos digitados no contrato ficam salvos para os próximos (só o nome; o valor é combinado em cada grupo).
@@ -169,7 +170,7 @@ async function rememberTypes() {
 }
 function drawTypes() { $('ktypes').innerHTML = types.map((t) => `<option value="${esc(t)}">`).join(''); }
 
-function openDoc() {
+function openDoc(cancelado = false) {
   const d = collect();
   rememberTypes();
   if (!d.knome) { msg('Preencha pelo menos o nome do cliente.'); $('knome').focus(); return; }
@@ -177,7 +178,7 @@ function openDoc() {
   if (!w) { msg('O navegador bloqueou a janela. Libere pop-ups para o hub e tente de novo.'); return; }
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contrato ${esc(d.knome)}</title><style>${PRINT_CSS}</style></head><body>
     <table class="page"><thead><tr><td>${letterhead()}</td></tr></thead><tfoot><tr><td><div class="ft">${esc(hotel.fantasia || '')}${hotel.cnpj ? ` · CNPJ ${esc(hotel.cnpj)}` : ''}</div></td></tr></tfoot>
-    <tbody><tr><td>${contractHTML(d)}</td></tr></tbody></table>
+    <tbody><tr><td>${cancelado ? '<p class="canc">CONTRATO CANCELADO</p>' : ''}${contractHTML(d)}</td></tr></tbody></table>
     <script>addEventListener('load',()=>setTimeout(()=>print(),300))<\/script></body></html>`);
   w.document.close();
 }
@@ -194,12 +195,44 @@ async function save() {
     list();
   } catch (e) { msg(e.message); }
 }
+/* ---------- gestão de contratos ---------- */
+let all = [];
+const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 async function list() {
-  try {
-    const rows = await api.listContracts();
-    $('klist').innerHTML = rows.length ? rows.map((r) => `<li><button type="button" class="mitem" data-id="${r.id}"><span class="mfrom">${esc(r.client)}</span><span class="mdate">${r.checkin ? dbr(r.checkin) : ''}</span><span class="msubj">${r.total != null ? brl(r.total) : ''} · criado em ${new Date(r.created_at).toLocaleDateString('pt-BR')}</span></button></li>`).join('') : '<li class="help" style="padding:12px">Nenhum contrato salvo ainda.</li>';
-    $('klist')._rows = rows;
-  } catch (e) { msg(e.message); }
+  $('klmsg').textContent = 'Carregando contratos…';
+  try { all = await api.listContracts(); $('klmsg').textContent = ''; drawList(); }
+  catch (e) { $('klmsg').textContent = e.message; }
+}
+function drawList() {
+  const q = fold($('kq').value.trim()), stf = $('kst').value;
+  const rows = all.filter((r) => (!stf || r.status === stf) && (!q || fold([r.client, r.data?.kdoc, r.data?.kresp, r.data?.kmail].join(' ')).includes(q)));
+  const aptos = (r) => (r.data?.rooms || []).reduce((n, x) => n + num(x.qtd), 0);
+  $('klist').innerHTML = rows.length ? rows.map((r) => {
+    const canc = r.status === 'cancelado';
+    return `<tr class="${canc ? 'kcanc' : ''}" data-id="${r.id}">
+      <td><b>${esc(r.client)}</b>${r.data?.kresp ? `<br><small>${esc(r.data.kresp)}</small>` : ''}</td>
+      <td>${r.data?.kin ? `${dbr(r.data.kin)} a ${dbr(r.data.kout)}` : '—'}</td>
+      <td>${aptos(r) || '—'}</td>
+      <td>${r.total != null ? brl(r.total) : '—'}</td>
+      <td><span class="kst ${canc ? 'off' : 'on'}">${canc ? 'Cancelado' : 'Ativo'}</span>${canc && r.cancel_reason ? `<br><small>${esc(r.cancel_reason)}</small>` : ''}</td>
+      <td>${new Date(r.updated_at || r.created_at).toLocaleDateString('pt-BR')}</td>
+      <td class="kacts"><button type="button" class="btn mini" data-a="edit">Editar</button><button type="button" class="btn mini" data-a="print">Imprimir</button><button type="button" class="btn mini" data-a="dup">Duplicar</button>${canc ? '<button type="button" class="btn mini" data-a="react">Reativar</button>' : '<button type="button" class="btn mini kdanger" data-a="cancel">Cancelar</button>'}</td></tr>`;
+  }).join('') : `<tr><td colspan="7" class="help">${all.length ? 'Nenhum contrato encontrado com esse filtro.' : 'Nenhum contrato salvo ainda.'}</td></tr>`;
+  $('ktabList').textContent = `Gerenciar contratos (${all.filter((r) => r.status !== 'cancelado').length})`;
+}
+async function listAction(a, r) {
+  if (a === 'edit') { fill(r.data); editingId = r.id; $('ksaved').textContent = `Editando o contrato de ${r.client}${r.status === 'cancelado' ? ' (cancelado)' : ''}.`; location.hash = 'contratos'; return; }
+  if (a === 'dup') { fill(r.data); editingId = null; $('ksaved').textContent = `Cópia do contrato de ${r.client}. Ajuste os dados e salve como um contrato novo.`; location.hash = 'contratos'; return; }
+  if (a === 'print') { fill(r.data); editingId = r.id; openDoc(r.status === 'cancelado'); return; }
+  if (a === 'cancel') {
+    const why = prompt(`Cancelar o contrato de ${r.client}?\nEle continua na lista como cancelado e pode ser reativado.\n\nMotivo (opcional):`);
+    if (why === null) return;
+    try { await api.setContractStatus(r.id, 'cancelado', why.trim()); $('klmsg').textContent = `Contrato de ${r.client} cancelado.`; list(); } catch (e) { $('klmsg').textContent = e.message; }
+    return;
+  }
+  if (a === 'react') {
+    try { await api.setContractStatus(r.id, 'ativo'); $('klmsg').textContent = `Contrato de ${r.client} reativado.`; list(); } catch (e) { $('klmsg').textContent = e.message; }
+  }
 }
 
 /* ---------- dados do hotel (papel timbrado) ---------- */
@@ -217,10 +250,12 @@ function wire() {
   $('ksave').addEventListener('click', save);
   $('knew').addEventListener('click', () => { blank(); msg('Formulário limpo para um novo contrato.'); });
   $('klist').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-id]'); if (!b) return;
-    const r = $('klist')._rows.find((x) => x.id === b.dataset.id); if (!r) return;
-    fill(r.data); editingId = r.id; $('ksaved').textContent = `Editando o contrato de ${r.client}.`; window.scrollTo({ top: 0, behavior: 'smooth' });
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const r = all.find((x) => x.id === b.closest('tr').dataset.id); if (r) listAction(b.dataset.a, r);
   });
+  $('kfilter').addEventListener('submit', (e) => e.preventDefault());
+  $('kq').addEventListener('input', drawList);
+  $('kst').addEventListener('change', drawList);
   $('khotel').addEventListener('submit', async (e) => {
     e.preventDefault();
     const next = { ...hotel }; H.forEach(([id, k]) => { next[k] = $(id).value.trim(); });
@@ -236,14 +271,17 @@ function wire() {
   $('hlogoDel').addEventListener('click', () => { hotel = { ...hotel, logo: '' }; fillHotel(); $('hmsg').textContent = 'Logo removido. Clique em Salvar dados do hotel.'; });
 }
 
-export async function openContrato(admin) {
+export async function openContrato(admin, mode = 'form') {
   isAdmin = admin;
+  $('kFormBox').hidden = mode !== 'form'; $('kListBox').hidden = mode !== 'list';
+  $('ktabNew').classList.toggle('on', mode === 'form'); $('ktabList').classList.toggle('on', mode === 'list');
+  document.querySelector('#contratoView .shead h2').textContent = mode === 'list' ? 'Gerenciar contratos' : 'Contrato de grupo';
   if (!ready) {
     ready = true; wire();
     try { const t = await api.loadRoomTypes(); if (t.length) types = t; } catch { /* usa os tipos padrão */ }
     drawTypes(); blank();
   }
-  $('khotel').hidden = !isAdmin;
+  $('khotel').hidden = !isAdmin || mode !== 'form';
   try { hotel = await api.loadHotel(); fillHotel(); } catch (e) { msg(e.message); }
   list();
 }

@@ -196,6 +196,8 @@
 <section id="contratoView" class="settings" hidden aria-label="Contratos de grupo">
   <div class="shead"><h2>Contrato de grupo</h2><p>Preencha os dados do grupo e gere o contrato no papel timbrado do hotel, pronto para imprimir ou salvar em PDF. As cláusulas seguem o modelo do hotel. Esta tela não usa IA.</p></div>
   <div class="spanel">
+    <nav class="ktabs" aria-label="Contratos"><a href="#contratos" id="ktabNew">Novo contrato</a><a href="#gestao-contratos" id="ktabList">Gerenciar contratos</a></nav>
+    <div id="kFormBox">
     <form id="kform" class="sform kform">
       <fieldset><legend>Dados do cliente</legend>
         <div class="frow k3">
@@ -259,8 +261,15 @@
       <div class="brow"><button class="btn pri" type="submit">Gerar contrato (imprimir ou PDF)</button><button class="btn" type="button" id="ksave">Salvar</button><button class="btn" type="button" id="knew">Novo contrato</button><span id="ksaved" class="help"></span></div>
     </form>
     <p id="ktmsg" class="help" aria-live="polite"></p>
-    <h3 class="ksec">Contratos salvos</h3>
-    <ul id="klist" class="mlist"></ul>
+    </div>
+    <div id="kListBox" hidden>
+      <form id="kfilter" class="dbar" role="search">
+        <input id="kq" type="search" placeholder="Buscar por cliente, CNPJ/CPF ou responsável…" aria-label="Buscar contratos">
+        <select id="kst" aria-label="Situação"><option value="">Todos</option><option value="ativo" selected>Ativos</option><option value="cancelado">Cancelados</option></select>
+      </form>
+      <p id="klmsg" class="help" aria-live="polite"></p>
+      <div class="ktablewrap"><table class="ctable ktable"><thead><tr><th>Cliente</th><th>Estadia</th><th>Aptos</th><th>Total</th><th>Situação</th><th>Atualizado</th><th><span class="sr">Ações</span></th></tr></thead><tbody id="klist"></tbody></table></div>
+    </div>
     <form id="khotel" class="sform" hidden>
       <h3 class="ksec">Papel timbrado e dados do hotel (administradores)</h3>
       <p class="help">Aparecem no cabeçalho de todas as páginas e nas cláusulas do contrato.</p>

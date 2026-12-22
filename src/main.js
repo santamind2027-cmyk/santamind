@@ -154,7 +154,7 @@ setInterval(checkMail, 5 * 60 * 1000);
 const FUNCS = {
   email: [['email', 'Abrir a caixa de e-mail', 'Ler, buscar e responder os e-mails da sua conta.']],
   social: [['instagram', 'Comentários do Instagram', 'Ver e responder os comentários da conta do hotel.']],
-  grupos: [['contratos', 'Criar contrato de grupo', 'Preencher os dados do grupo e gerar o contrato no papel timbrado.']],
+  grupos: [['contratos', 'Criar contrato de grupo', 'Preencher os dados do grupo e gerar o contrato no papel timbrado.'], ['gestao-contratos', 'Gerenciar contratos', 'Buscar, editar, reimprimir, duplicar e cancelar contratos.']],
   dayuse: [['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   reservas: [['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   docs: [['consulta', 'Consulta rápida', 'Buscar no rooming list por dia, nome, apto ou grupo.'], ['drive', 'Google Drive', 'Navegar e buscar os arquivos do hotel.']],
@@ -292,7 +292,7 @@ function route() {
   const mail = h === 'email' && !DEMO;
   const cons = h === 'consulta' && !DEMO;
   const insta = h === 'instagram' && !DEMO;
-  const contr = h === 'contratos' && !DEMO;
+  const contr = (h === 'contratos' || h === 'gestao-contratos') && !DEMO;
   const conf = h === 'pagamentos' && !DEMO && st.isAdmin;
   const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || insta || contr || conf);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
@@ -312,7 +312,7 @@ function route() {
   if (mail) openMail();
   if (cons) openConsulta();
   if (insta) openInsta();
-  if (contr) openContrato(st.isAdmin);
+  if (contr) openContrato(st.isAdmin, h === 'gestao-contratos' ? 'list' : 'form');
   if (conf) openConferencia();
   if (!inApp || settings || drive || mail || cons || insta || contr || conf) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
@@ -338,7 +338,7 @@ async function enterApp(user) {
     checkMail();
   }
   AG.forEach((a) => place(a, false));
-  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#instagram' || location.hash === '#contratos' || (location.hash === '#pagamentos' && st.isAdmin))) location.hash = 'escritorio';
+  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#instagram' || location.hash === '#contratos' || location.hash === '#gestao-contratos' || (location.hash === '#pagamentos' && st.isAdmin))) location.hash = 'escritorio';
   route();
   select(st.sel);
 }
