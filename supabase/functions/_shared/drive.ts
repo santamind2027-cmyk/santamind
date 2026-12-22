@@ -2,7 +2,7 @@
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { answerRooming, parseRooming } from "./rooming.ts";
+import { answerRooming, parseRooming, queryRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
@@ -283,6 +283,23 @@ export async function driveContext(admin: SupabaseClient, message: string): Prom
     }
   }
   return out;
+}
+
+// Tela "Consulta" (sem IA): abre o rooming list do mês e devolve totais e listas.
+export async function roomingLookup(admin: SupabaseClient, opts: { date?: string; month?: number; year?: number; q?: string }) {
+  const token = await driveToken(admin);
+  const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
+  const folder = (g?.value as { folder_id?: string } | undefined) ?? {};
+  const today = todaySP();
+  const dm = opts.date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const y = dm ? +dm[1] : opts.year || today.y, m = dm ? +dm[2] : opts.month || today.m, day = dm ? +dm[3] : null;
+  if (m < 1 || m > 12) throw new DriveError("Mês inválido.");
+  const { file, where } = await monthFile(token, folder.folder_id, m, y);
+  if (!file) throw new DriveError(`Não encontrei o rooming list de ${MONTHS[m - 1].toLowerCase()} de ${y} (procurei na ${where}).`);
+  const wb = await workbook(token, file);
+  const rooms = wb ? parseRooming(wb) : null;
+  if (!rooms) throw new DriveError(`O arquivo "${file.name}" não parece um rooming list (não achei as colunas Cliente e Apto).`);
+  return { arquivo: { nome: file.name, link: file.webViewLink ?? null, onde: where }, mes: m, ano: y, ...queryRooming(rooms, m, day, opts.q ?? "") };
 }
 
 /* ---------- navegação direta (aba Drive do hub, sem IA) ---------- */

@@ -138,3 +138,6 @@ export async function saveAgent(id, patch) {
   if (!data?.length) throw new Error('Só administradores podem alterar os agentes.');
   return data[0];
 }
+
+// Consulta rápida do rooming list (sem IA).
+export const roomingCall = (payload) => driveCall('rooming', payload);

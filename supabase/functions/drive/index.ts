@@ -1,7 +1,7 @@
 // Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
 // Não chama nenhuma IA, então não gasta crédito. Qualquer pessoa ativa da equipe pode usar (somente leitura).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { browse, DriveError, search } from "../_shared/drive.ts";
+import { browse, DriveError, roomingLookup, search } from "../_shared/drive.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -25,6 +25,9 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   try {
+    if (body.action === "rooming") {
+      return json(await roomingLookup(admin, { date: str(body.date, 10), month: Number(body.month) || undefined, year: Number(body.year) || undefined, q: str(body.q, 100) }));
+    }
     if (body.action === "search") return json(await search(admin, str(body.q, 100)));
     return json(await browse(admin, str(body.folder, 100) || undefined, str(body.page, 500) || undefined));
   } catch (e) {

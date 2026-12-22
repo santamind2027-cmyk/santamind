@@ -6,6 +6,7 @@ import * as api from './api.js';
 import { initSettings, openSettings } from './settings.js';
 import { openDrive } from './drive.js';
 import { openMail } from './mail.js';
+import { openConsulta } from './consulta.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -207,14 +208,16 @@ function route() {
   const settings = h === 'configuracoes' && st.isAdmin;
   const drive = h === 'drive' && !DEMO;
   const mail = h === 'email' && !DEMO;
-  const inApp = logged && (h === 'escritorio' || settings || drive || mail);
+  const cons = h === 'consulta' && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive || mail; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail); $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail;
+  $('officeView').hidden = settings || drive || mail || cons; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons); $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons;
   if (settings) openSettings();
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
-  if (!inApp || settings || drive || mail) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (cons) openConsulta();
+  if (!inApp || settings || drive || mail || cons) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
@@ -236,7 +239,7 @@ async function enterApp(user) {
     api.watchStatus(applyStatus);
   }
   AG.forEach((a) => place(a, false));
-  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email')) location.hash = 'escritorio';
+  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta')) location.hash = 'escritorio';
   route();
   select(st.sel);
 }

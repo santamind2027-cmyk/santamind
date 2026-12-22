@@ -118,3 +118,38 @@ export function answerRooming(rooms: Room[], month: number, days: number[], word
   if (text.length > maxChars) text = text.slice(0, maxChars) + "\n(lista cortada por tamanho; os totais acima estão completos)";
   return text;
 }
+
+// Versão estruturada para a tela "Consulta" (sem IA): totais e listas prontas para mostrar.
+export type Totals = { quartos: number; adultos: number; extras: number; cmais: number; cmenos: number };
+const sum = (list: Room[]): Totals => list.reduce((t, x) => ({ quartos: t.quartos + 1, adultos: t.adultos + x.a, extras: t.extras + x.s, cmais: t.cmais + x.cm, cmenos: t.cmenos + x.cmenos }),
+  { quartos: 0, adultos: 0, extras: 0, cmais: 0, cmenos: 0 });
+const view = (x: Room, m: number) => ({
+  apto: x.apto, tipo: x.tipo, cliente: x.cliente, periodo: stay(x, m), a: x.a, s: x.s, cm: x.cm, cmenos: x.cmenos, cama: x.cama,
+  recibo: x.recibo, hora: x.hora, obs: x.obs.join(" / "), pago: x.pago, apagar: x.apagar, voucher: x.voucher, bolo: x.bolo,
+});
+const byApto = (a: Room, b: Room) => a.apto.localeCompare(b.apto, "pt-BR", { numeric: true });
+
+export function queryRooming(rooms: Room[], month: number, day: number | null, text: string) {
+  const out: Record<string, unknown> = {};
+  if (day) {
+    const arr = rooms.filter((x) => x.ini === day).sort(byApto);
+    const dep = rooms.filter((x) => x.fim === day && x.ini !== day).sort(byApto);
+    const inh = rooms.filter((x) => inHouse(x, day)).sort(byApto);
+    out.dia = {
+      chegadas: { total: sum(arr), lista: arr.map((x) => view(x, month)) },
+      saidas: { total: sum(dep), lista: dep.map((x) => view(x, month)) },
+      hospedados: { total: sum(inh), lista: inh.map((x) => view(x, month)) },
+    };
+  }
+  const terms = fold(text).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+  if (terms.length) {
+    const hay = (x: Room) => fold(`apto ${x.apto} ${x.tipo} ${x.cliente} ${x.recibo} ${x.obs.join(" ")} ${x.voucher} ${x.bolo ? "bolo " + x.bolo : ""}`);
+    const has = (h: string, t: string) => /^\d+$/.test(t) ? new RegExp(`(^|\\D)${t}(\\D|$)`).test(h) : h.includes(t);
+    let hits = rooms.filter((x) => terms.every((t) => has(hay(x), t)));
+    if (day) hits = hits.filter((x) => inHouse(x, day) || x.ini === day || x.fim === day);
+    hits.sort((a, b) => a.ini - b.ini || byApto(a, b));
+    out.busca = { total: sum(hits), lista: hits.slice(0, 300).map((x) => view(x, month)) };
+  }
+  if (!day && !terms.length) out.resumo = { total: sum(rooms) };
+  return out;
+}

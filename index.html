@@ -38,6 +38,7 @@
   <div class="hstat" aria-live="polite">
     <span class="who-am-i" id="me"></span>
     <a class="btn lnk" id="goOffice" href="#escritorio" hidden>Escritório</a>
+    <a class="btn lnk" id="goConsulta" href="#consulta">Consulta</a>
     <a class="btn lnk" id="goMail" href="#email">E-mail</a>
     <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
@@ -79,6 +80,20 @@
     <p class="note" id="note">As respostas são sugestões da IA. A equipe revisa antes de agir.</p>
   </aside>
 </main>
+<section id="consultaView" class="settings" hidden aria-label="Consulta rápida">
+  <div class="shead"><h2>Consulta rápida</h2><p>Chegadas, saídas e hospedados direto do rooming list do Drive. Escolha um dia, ou busque por nome, apartamento, recibo ou grupo. Esta tela não usa IA, então não gasta crédito.</p></div>
+  <div class="spanel">
+    <form id="cform" class="cform">
+      <label>Dia<input id="cdate" type="date" required></label>
+      <label class="cgrow">Nome, apto, recibo ou grupo (opcional)<input id="cq" type="search" placeholder="Ex.: Juliana, 203, Grupo G20, bolo"></label>
+      <div class="brow"><button class="btn pri" type="submit">Consultar</button><button class="btn" type="button" id="cclear">Limpar busca</button></div>
+    </form>
+    <div id="cquick" class="brow cquick"><button class="btn mini" type="button" data-d="0">Hoje</button><button class="btn mini" type="button" data-d="1">Amanhã</button><button class="btn mini" type="button" data-d="2">Depois de amanhã</button></div>
+    <p id="cmsg" class="help" aria-live="polite"></p>
+    <div id="cout"></div>
+  </div>
+</section>
+
 <section id="mailView" class="settings" hidden aria-label="E-mail">
   <div class="shead"><h2>E-mail</h2><p>A sua caixa de entrada, direto do servidor de e-mail. Cada pessoa conecta o próprio e-mail e só vê a própria caixa. Esta tela não usa IA e só lê: nada é apagado nem marcado como lido.</p></div>
   <div class="spanel">
