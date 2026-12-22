@@ -2,7 +2,7 @@
 // Ler, buscar e enviar não usam IA. A IA entra em "triage", "draft" e "scan", quando a pessoa clica,
 // e em "cron", nos horários que a própria pessoa ligou. A função confere o login ela mesma (verify_jwt desligado por causa do cron).
 // Cada usuário conecta o próprio e-mail; a senha vai para o cofre com o id do usuário e nunca volta ao navegador.
-// Ler não altera nada: a caixa é aberta em modo somente leitura, então nada é apagado nem marcado como lido.
+// Listar, buscar e a IA não alteram a caixa (somente leitura). Abrir uma mensagem marca como lida; responder marca como lida e respondida.
 // Responder: a pessoa escreve e envia pela própria conta (SMTP, porta 465); a cópia vai para Enviados.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ImapFlow } from "npm:imapflow@1";
@@ -83,6 +83,7 @@ async function list(c: ImapFlow, page: number, q: string, owner: string, account
         subject: m.envelope?.subject || "(sem assunto)",
         date: m.envelope?.date ?? m.internalDate ?? null,
         unread: !m.flags?.has("\\Seen"),
+        answered: !!m.flags?.has("\\Answered"),
       });
     }
   }
@@ -237,14 +238,17 @@ async function getSchedule(owner: string) {
 }
 
 async function read(c: ImapFlow, uid: number, owner: string, account: string) {
-  const box = await c.mailboxOpen("INBOX", { readOnly: true });
+  const box = await c.mailboxOpen("INBOX");
   const m = await c.fetchOne(String(uid), { source: true, envelope: true }, { uid: true });
   if (!m || !m.source) throw new UserError("Mensagem não encontrada. Ela pode ter sido apagada ou movida.");
+  // A pessoa abriu: conta como lida, aqui e no webmail. Se falhar, a mensagem abre do mesmo jeito.
+  const seen = await c.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true }).catch((e) => { console.error("seen", e); return false; });
   const p = await PostalMime.parse(m.source);
   const saved = (await savedTriage(owner, account, String(box.uidValidity), [uid])).get(uid);
   const html = p.html && p.html.length < 400000 ? p.html : null;
   return {
     uid,
+    seen,
     subject: p.subject || "(sem assunto)",
     from: p.from ? (p.from.name ? `${p.from.name} <${p.from.address ?? ""}>` : p.from.address ?? "") : "",
     to: addr(p.to as { name?: string; address?: string }[]),
@@ -312,7 +316,7 @@ async function reply(cfg: Cfg, pass: string, uid: number, text: string, all: boo
     } catch (e) { console.error("append", e); }
     try {
       await c.mailboxOpen("INBOX");
-      await c.messageFlagsAdd(String(uid), ["\\Answered"], { uid: true });
+      await c.messageFlagsAdd(String(uid), ["\\Seen", "\\Answered"], { uid: true });
     } catch (e) { console.error("flag", e); }
   }).catch((e) => console.error("pos-envio", e));
   return { ok: true, to: to.map((x) => x.address), cc: cc.map((x) => x.address), saved };
