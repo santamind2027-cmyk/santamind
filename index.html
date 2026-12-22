@@ -110,12 +110,14 @@
 </section>
 
 <section id="confView" class="settings" hidden aria-label="Conferência de pagamentos">
-  <div class="shead"><h2>Conferência de pagamentos</h2><p>Escolha a data de chegada. O sistema compara os valores do rooming list com os lançamentos do TOTVS e mostra o que não bate e o que falta pagar. Só administradores veem esta tela. Ela não usa IA, então não gasta crédito.</p></div>
+  <div class="shead"><h2>Conferência de pagamentos</h2><p>Escolha o período. Entram as reservas que chegam e saem dentro dele. O sistema compara os valores do rooming list com os lançamentos do TOTVS e mostra o que não bate e o que falta pagar. Só administradores veem esta tela. Ela não usa IA, então não gasta crédito.</p></div>
   <div class="spanel">
     <form id="pform" class="cform">
-      <label>Data de chegada<input id="pdate" type="date" required></label>
+      <label>Data de chegada<input id="pfrom" type="date" required></label>
+      <label>Data de saída<input id="pto" type="date" aria-describedby="phint"></label>
       <div class="brow"><button class="btn pri" type="submit">Conferir</button></div>
     </form>
+    <p id="phint" class="help">Deixe a saída em branco para ver todas as reservas que chegam no dia escolhido.</p>
     <p id="pmsg" class="help" aria-live="polite"></p>
     <div id="pbox" hidden>
       <p id="pinfo" class="help"></p>

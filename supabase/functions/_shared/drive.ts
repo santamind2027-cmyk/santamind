@@ -2,7 +2,7 @@
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { answerRooming, parseRooming, queryRooming } from "./rooming.ts";
+import { answerRooming, datedRooms, parseRooming, queryRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
@@ -300,6 +300,38 @@ export async function roomingLookup(admin: SupabaseClient, opts: { date?: string
   const rooms = wb ? parseRooming(wb) : null;
   if (!rooms) throw new DriveError(`O arquivo "${file.name}" não parece um rooming list (não achei as colunas Cliente e Apto).`);
   return { arquivo: { nome: file.name, link: file.webViewLink ?? null, onde: where }, mes: m, ano: y, ...queryRooming(rooms, m, day, opts.q ?? "") };
+}
+
+// Conferência de pagamentos (sem IA): todas as reservas dos meses que o período toca.
+export async function roomingPeriod(admin: SupabaseClient, from: string, to: string) {
+  const a = from.match(/^(\d{4})-(\d{2})-\d{2}$/), b = to.match(/^(\d{4})-(\d{2})-\d{2}$/);
+  if (!a || !b || to < from) throw new DriveError("Período inválido: a saída precisa ser depois da chegada.");
+  const first = +a[1] * 12 + +a[2] - 1, last = +b[1] * 12 + +b[2] - 1;
+  if (last - first > 2) throw new DriveError("Escolha um período de até 3 meses.");
+  const token = await driveToken(admin);
+  const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
+  const root = (g?.value as { folder_id?: string } | undefined)?.folder_id;
+  const months = Array.from({ length: last - first + 1 }, (_, i) => ({ y: Math.floor((first + i) / 12), m: (first + i) % 12 + 1 }));
+  const read = await Promise.all(months.map(async ({ y, m }) => {
+    const label = `${MONTHS[m - 1].toLowerCase().replace("marco", "março")} de ${y}`;
+    const { file } = await monthFile(token, root, m, y);
+    // Sem a pasta do ano, a busca pode achar o mesmo mês de outro ano: não serve para conferir.
+    const named = file?.name.match(/20\d\d/)?.[0];
+    if (!file || (named && +named !== y)) return { label, file: null, rooms: [] };
+    const wb = await workbook(token, file);
+    const rooms = wb ? parseRooming(wb) : null;
+    if (!rooms) throw new DriveError(`O arquivo "${file.name}" não parece um rooming list (não achei as colunas Cliente e Apto).`);
+    return { label, file: file.name, rooms: datedRooms(rooms, m, y) };
+  }));
+  if (read.every((x) => !x.file)) throw new DriveError(`Não encontrei o rooming list de ${read.map((x) => x.label).join(" nem de ")}.`);
+  // Quem vira o mês pode estar nos dois arquivos: fica uma vez só, com os valores do primeiro que tiver.
+  const seen = new Map<string, (typeof read)[number]["rooms"][number]>();
+  for (const x of read.flatMap((r) => r.rooms)) {
+    const k = [x.apto, x.recibo || x.cliente.toLowerCase(), x.entrada, x.saida].join("|"), old = seen.get(k);
+    if (!old) seen.set(k, x);
+    else { old.pago ||= x.pago; old.apagar ||= x.apagar; old.voucher ||= x.voucher; }
+  }
+  return { arquivos: read.filter((x) => x.file).map((x) => x.file), faltando: read.filter((x) => !x.file).map((x) => x.label), reservas: [...seen.values()] };
 }
 
 /* ---------- navegação direta (aba Drive do hub, sem IA) ---------- */

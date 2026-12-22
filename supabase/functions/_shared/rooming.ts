@@ -153,3 +153,16 @@ export function queryRooming(rooms: Room[], month: number, day: number | null, t
   if (!day && !terms.length) out.resumo = { total: sum(rooms) };
   return out;
 }
+
+// Conferência de pagamentos: cada reserva do arquivo do mês com a entrada e a saída em data completa.
+const isoDate = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+export function datedRooms(rooms: Room[], month: number, year: number) {
+  return rooms.map((x) => {
+    // "30-02" numa aba do começo do mês (ex.: "01 A 03") entrou no fim do mês anterior; nas outras, sai no mês seguinte.
+    const wraps = x.fim < x.ini, before = wraps && (parseInt(x.tab, 10) || 31) <= 15;
+    return {
+      apto: x.apto, tipo: x.tipo, cliente: x.cliente, recibo: x.recibo, pago: x.pago, apagar: x.apagar, voucher: x.voucher,
+      entrada: isoDate(year, before ? month - 1 : month, x.ini), saida: isoDate(year, wraps && !before ? month + 1 : month, x.fim),
+    };
+  });
+}
