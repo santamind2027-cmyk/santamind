@@ -54,9 +54,40 @@ const ROUTES: [string, RegExp][] = [
   ["social", /instagram|facebook|rede social|redes sociais|coment[aá]rio|direct|whatsapp|post/],
   ["docs", /drive|documento|arquivo|pasta|pol[ií]tica|contrato|modelo de|planilha|regulamento/],
 ];
-function routeMessage(text: string): string {
-  const t = text.toLowerCase();
+type Agent = { id: string; name: string; role: string; instructions: string | null };
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+function routeMessage(text: string, agents: Agent[]): string {
+  const t = text.toLowerCase(), f = fold(text);
+  // Chamou o agente pelo nome que a equipe deu (ex.: "Clara, ...")? Vai direto para ele.
+  const named = agents.find((a) => a.id !== "hub" && a.name.length > 2 && new RegExp(`(^|[^\\p{L}])${fold(a.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "u").test(f));
+  if (named) return named.id;
   return ROUTES.find(([, re]) => re.test(t))?.[0] ?? "hub";
+}
+
+// Regras comuns a todos os agentes (manual da marca, voz e governança).
+const BASE = `Você faz parte da Santa Mind, o hub de inteligência artificial do Hotel Santa Bárbara. Você conversa com a equipe do hotel, não com hóspedes.
+
+Como falar:
+- Português do Brasil, claro, objetivo, cordial e respeitoso. Respostas curtas, com a próxima ação no fim.
+- Separe fatos, sugestões e informações não verificadas.
+- Você recomenda e organiza; a equipe decide. Nunca diga que enviou, publicou, confirmou, cobrou ou alterou algo.
+- Exija revisão humana para respostas públicas, movimentações financeiras, alterações de reservas e decisões sensíveis.
+- Evite expor dados pessoais de hóspedes além do necessário.`;
+
+const NO_DATA = `Integrações: você não tem acesso direto ao webmail, às redes sociais, ao PMS nem ao extrato bancário. Não invente números, nomes, reservas ou documentos. Se a pergunta depender desses dados, peça que a pessoa cole as informações na conversa; com o que ela colar, ajude a analisar, organizar e redigir.`;
+
+function systemFor(agentId: string, agents: Agent[]): string {
+  const a = agents.find((x) => x.id === agentId);
+  const name = a?.name || "Santa Mind";
+  let who: string;
+  if (agentId === "hub") {
+    const team = agents.filter((x) => x.id !== "hub").map((x) => `- ${x.name}: ${x.role}`).join("\n");
+    who = `Você é ${name}, a central da Santa Mind. A equipe também pode conversar direto com cada agente clicando nele no escritório. Agentes:\n${team}`;
+  } else {
+    who = `Seu nome é ${name}. Você é o agente de ${a?.role ?? agentId} da Santa Mind. Apresente-se pelo seu nome quando fizer sentido.`;
+  }
+  const extra = a?.instructions?.trim() ? `\n\nSua função e instruções (definidas pela equipe):\n${a.instructions.trim()}` : "";
+  return `${BASE}\n\n${agentId === "docs" ? "" : NO_DATA + "\n\n"}${who}${extra}`;
 }
 
 // Ordem de tentativa quando a chave (ex.: serviço intermediário) não libera o modelo escolhido.
@@ -106,7 +137,7 @@ function nowLine(): string {
 
 // Para o agente Docs: busca no Drive e junta os arquivos ao contexto da resposta.
 async function docsContext(text: string): Promise<string> {
-  const head = "\n\n# Google Drive (atualização que vale mais que o aviso de integrações acima)\n";
+  const head = "\n\n# Google Drive\n";
   try {
     const found = await driveContext(admin, text);
     return head + "Você TEM acesso de leitura ao Google Drive do hotel. A busca abaixo foi feita agora no Drive com base no pedido. " +
@@ -175,15 +206,16 @@ Deno.serve(async (req) => {
       let agentId = chatId as string;
       let answer = "";
       try {
-        if (chatId === "hub") agentId = routeMessage(text);
+        const { data: agentRows } = await admin.from("agents").select("id, name, role, instructions");
+        const agents = (agentRows ?? []) as Agent[];
+        if (chatId === "hub") agentId = routeMessage(text, agents);
         const choice = choiceFor(ai, agentId);
         const key = choice.provider === first.provider ? firstKey : await keyFor(ai, choice);
         if (!key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada.`);
         send({ type: "route", agent: agentId, provider: choice.provider, model: choice.model });
         await setStatus(agentId, "work", text.slice(0, 80));
 
-        const { data: agent } = await admin.from("agents").select("system_prompt").eq("id", agentId).single();
-        let system = (agent?.system_prompt ?? "Você é a Santa Mind, assistente da equipe do Hotel Santa Bárbara.") + nowLine();
+        let system = systemFor(agentId, agents) + nowLine();
         if (agentId === "docs") system += await docsContext(text);
         const result = await streamWithRetry(ai, choice, key, system,
           history, (t) => { answer += t; send({ type: "delta", text: t }); });

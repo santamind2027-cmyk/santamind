@@ -125,3 +125,16 @@ export async function mailCall(action, payload = {}) {
   if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
   return body;
 }
+
+// Nome, função e instruções de cada agente (a equipe lê; só administradores alteram).
+export async function loadAgents() {
+  const { data, error } = await sb.from('agents').select('id, name, role, instructions');
+  if (error) throw error;
+  return data;
+}
+export async function saveAgent(id, patch) {
+  const { data, error } = await sb.from('agents').update(patch).eq('id', id).select('id, name, role, instructions');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Só administradores podem alterar os agentes.');
+  return data[0];
+}

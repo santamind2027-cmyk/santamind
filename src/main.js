@@ -58,17 +58,20 @@ function render() {
   $('nPlay').textContent = `${AG.length - w.length} em pausa`;
   $('roster').innerHTML = AG.map((a) => {
     const s = st.agents[a.id].state;
-    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}">${avatar(a, 34)}<span><b>${a.name}</b><small class="st-${s}">● ${stText(s)}</small></span></button>`;
+    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Conversar direto com ${esc(a.name)}">${avatar(a, 34)}<span><b>${esc(a.name)}</b><small class="st-${s}">● ${stText(s)}</small></span></button>`;
   }).join('');
   $('feed').innerHTML = w.length
-    ? w.map((a) => `<li><span>${a.name}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`).join('')
+    ? w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`).join('')
     : '<li class="empty">Nenhuma tarefa em andamento. Os agentes estão em pausa.</li>';
   const cur = st.sel === 'hub' ? HUB : AG.find((a) => a.id === st.sel);
   const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
-  $('chead').innerHTML = `${st.sel === 'hub' ? hubAv : avatar(cur, 42)}<div><h3>${cur.name}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${cur.role}</small></div>`;
-  $('tabs').innerHTML = [HUB, ...AG].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${a.name}</button>`).join('');
+  const direct = $('chat').classList.contains('direct');
+  $('chead').innerHTML = `${st.sel === 'hub' ? hubAv : avatar(cur, direct ? 64 : 42)}<div class="cwho">${direct ? '<span class="kicker">Conversa direta</span>' : ''}<h3>${esc(cur.name)}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${esc(cur.role)}</small></div>
+    <div class="cacts">${st.isAdmin && !DEMO ? `<button type="button" class="btn mini" id="agEditBtn" aria-expanded="${!$('agEdit').hidden}">Nome e função</button>` : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
+  $('tabs').innerHTML = [HUB, ...AG].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${esc(a.name)}</button>`).join('');
   $('sugs').innerHTML = cur.sugs.map((t) => `<button type="button">${esc(t)}</button>`).join('');
   $('q').placeholder = `Escreva para ${cur.name}…`;
+  if (!$('agEdit').hidden && $('agEdit').dataset.id !== st.sel) fillEdit();
   drawMsgs();
 }
 
@@ -77,7 +80,7 @@ function greeting(id) {
   const hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
   return id === 'hub'
     ? `${hi}! Sou a Santa Mind. Diga o que precisa e eu encaminho para o agente certo.`
-    : `${hi}! Aqui é o agente ${agentName(id)}. Em que posso ajudar?`;
+    : `${hi}! Eu sou ${agentName(id)} (${AG.find((a) => a.id === id)?.role || 'Santa Mind'}). Em que posso ajudar?`;
 }
 const chat = (id) => st.chats[id] || (st.chats[id] = []);
 
@@ -89,6 +92,36 @@ function drawMsgs() {
     return `<div class="m ${x.r}">${from}${x.r === 'bot' ? fmt(x.t) : esc(x.t)}</div>`;
   }).join('');
   $('msgs').scrollTop = 1e9;
+}
+
+/* ---------- conversa direta, nome e função ---------- */
+// Clicar no personagem abre a conversa só com ele, em destaque.
+function openDirect(id) {
+  $('chat').classList.add('direct'); $('chatBack').hidden = false; document.body.classList.add('modal');
+  select(id);
+  setTimeout(() => $('q').focus(), 50);
+}
+function closeDirect() {
+  $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal');
+  render();
+}
+function fillEdit() {
+  const cur = st.sel === 'hub' ? HUB : AG.find((a) => a.id === st.sel);
+  $('agEdit').dataset.id = st.sel;
+  $('aeName').value = cur.name; $('aeRole').value = cur.role; $('aeInst').value = cur.instructions || '';
+  $('aeMsg').textContent = '';
+}
+// Aplica nome e função vindos do banco nos personagens, nas abas e no escritório.
+function applyAgent(row) {
+  const a = row.id === 'hub' ? HUB : AG.find((x) => x.id === row.id);
+  if (!a) return;
+  a.name = row.name || a.name; a.role = row.role || a.role; a.instructions = row.instructions || '';
+  const label = document.querySelector(`#p-${row.id} .tagg text`), bg = document.querySelector(`#p-${row.id} .lbg`);
+  if (label) {
+    label.textContent = a.name;
+    const w = Math.max(68, a.name.length * 7.5 + 20);
+    bg?.setAttribute('width', w); bg?.setAttribute('x', -w / 2);
+  }
 }
 
 async function select(id) {
@@ -181,6 +214,7 @@ function route() {
   if (settings) openSettings();
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
+  if (!inApp || settings || drive || mail) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
@@ -196,6 +230,7 @@ async function enterApp(user) {
     } catch (e) {
       if (/desativado/i.test(e.message)) { await api.signOut(); throw e; }
     }
+    (await api.loadAgents().catch(() => [])).forEach(applyAgent);
     const rows = await api.loadStatus().catch(() => []);
     rows.forEach(applyStatus);
     api.watchStatus(applyStatus);
@@ -213,7 +248,26 @@ function applyStatus(row) {
 }
 
 /* ---------- eventos ---------- */
-$('roster').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id); });
+$('roster').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openDirect(b.dataset.id); });
+$('chead').addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'closeDirect') closeDirect();
+  else if (t.id === 'openDirect') openDirect(st.sel);
+  else if (t.id === 'agEditBtn') { const show = $('agEdit').hidden; $('agEdit').hidden = !show; if (show) { fillEdit(); $('aeName').focus(); } render(); }
+});
+$('chatBack').addEventListener('click', closeDirect);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('chat').classList.contains('direct')) closeDirect(); });
+$('aeCancel').addEventListener('click', () => { $('agEdit').hidden = true; render(); });
+$('agEdit').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.submitter, id = $('agEdit').dataset.id;
+  const patch = { name: $('aeName').value.trim().slice(0, 40), role: $('aeRole').value.trim().slice(0, 120), instructions: $('aeInst').value.trim().slice(0, 4000) };
+  if (!patch.name || !patch.role) { $('aeMsg').textContent = 'Preencha o nome e a função.'; return; }
+  btn.disabled = true; $('aeMsg').textContent = 'Salvando…';
+  try { applyAgent(await api.saveAgent(id, patch)); $('agEdit').hidden = true; render(); }
+  catch (err) { $('aeMsg').textContent = err.message; }
+  finally { btn.disabled = false; }
+});
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id); });
 $('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) send(b.textContent); });
 $('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
@@ -245,7 +299,7 @@ setInterval(tick, 10000);
 
 /* ---------- início ---------- */
 (async () => {
-  scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', select);
+  scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', openDirect);
   homeArt(); tick();
   if (DEMO) {
     $('demoActs').hidden = false;

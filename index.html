@@ -62,8 +62,16 @@
       <ul id="feed"></ul>
     </div>
   </section>
-  <aside class="card chat" aria-label="Chat">
+  <div class="chat-back" id="chatBack" hidden></div>
+  <aside class="card chat" id="chat" aria-label="Chat">
     <div class="chead" id="chead"></div>
+    <form id="agEdit" class="agedit" hidden>
+      <label>Nome do agente<input id="aeName" maxlength="40" required placeholder="Ex.: Clara"></label>
+      <label>Função (aparece embaixo do nome)<input id="aeRole" maxlength="120" required placeholder="Ex.: Reservas e pagamentos"></label>
+      <label>Instruções: o que ele faz e como deve responder<textarea id="aeInst" rows="5" maxlength="4000" placeholder="Ex.: Confira pagamentos contra as reservas e aponte divergências. Responda em tópicos curtos."></textarea></label>
+      <p class="help">As regras gerais do hotel (tom de voz, revisão humana, não inventar dados) continuam valendo para todos os agentes.</p>
+      <div class="brow"><button class="btn pri mini" type="submit">Salvar</button><button class="btn mini" type="button" id="aeCancel">Cancelar</button><span id="aeMsg" class="help" aria-live="polite"></span></div>
+    </form>
     <div class="tabs" id="tabs" role="tablist"></div>
     <div class="msgs" id="msgs" aria-live="polite"></div>
     <div class="sugs" id="sugs"></div>

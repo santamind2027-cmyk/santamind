@@ -214,3 +214,26 @@ code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;ove
 .mbody pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:Inter,sans-serif;font-size:15px;margin:0}
 .mback{display:none}
 @media(max-width:800px){.mgrid{grid-template-columns:minmax(0,1fr)}.mgrid:has(.mread:not([hidden])) .mlist{display:none}.mback{display:inline-flex}}
+
+/* conversa direta com um agente */
+.cwho{flex:1;min-width:0}
+.cwho h3{overflow-wrap:anywhere}
+.kicker{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--lime)}
+.cacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.chat-back{position:fixed;inset:0;background:rgba(0,10,25,.72);z-index:40;animation:fadein .2s ease}
+body.modal{overflow:hidden}
+.chat.direct{position:fixed;z-index:41;inset:4vh 50% auto auto;transform:translateX(50%);width:min(760px,94vw);height:92vh;min-height:0;box-shadow:0 24px 80px rgba(0,0,0,.5);animation:popin .2s ease}
+.chat.direct .tabs{display:none}
+.chat.direct .chead{padding:18px 20px}
+.chat.direct .chead .av{width:64px;height:64px}
+.chat.direct .chead h3{font-size:24px}
+.chat.direct .msgs{padding:20px}
+@keyframes fadein{from{opacity:0}}
+@keyframes popin{from{opacity:0;transform:translateX(50%) scale(.97)}}
+@media(prefers-reduced-motion:reduce){.chat-back,.chat.direct{animation:none}}
+@media(max-width:600px){.chat.direct{inset:0 auto auto 0;transform:none;width:100vw;height:100dvh;border-radius:0}@keyframes popin{from{opacity:0}}}
+.agedit{display:grid;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--navy);overflow-y:auto;max-height:55%}
+.agedit label{display:grid;gap:6px;font-size:13px;font-weight:700}
+.agedit input,.agedit textarea{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy2);color:var(--white);font:inherit;font-size:15px;font-weight:400}
+.agedit input{min-height:40px}.agedit textarea{resize:vertical}
+.ag{cursor:pointer}
