@@ -142,7 +142,8 @@ async function docsContext(text: string): Promise<string> {
     const found = await driveContext(admin, text);
     return head + "Você TEM acesso de leitura ao Google Drive do hotel. A busca abaixo foi feita agora no Drive com base no pedido. " +
       "Responda usando estes arquivos, cite o nome do arquivo de origem e inclua o link quando ajudar. " +
-      "Se a informação não estiver aqui, diga isso e sugira palavras melhores para buscar. Não invente conteúdo de arquivos.\n\n" + found;
+      "Nos rooming lists, os totais (chegadas, saídas, hospedados, quartos e pessoas) já foram contados pelo sistema: use esses números, não reconte. " +
+      "Se a informação não estiver aqui, diga isso e sugira como perguntar (dia, nome, apartamento ou grupo). Não invente conteúdo de arquivos.\n\n" + found;
   } catch (e) {
     console.error("drive", e);
     const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
