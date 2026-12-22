@@ -364,3 +364,11 @@ html.pro #layoutBtn{display:inline-flex}
 .hlogo img{height:56px;width:auto;background:#fff;border-radius:6px;padding:4px}
 @media(max-width:800px){.frow.k3,.frow.k4{grid-template-columns:minmax(0,1fr)}.frow .k2{grid-column:auto}.krow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ksub{text-align:left}}
 .pro #goContrato{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E")}
+/* Conferência de pagamentos */
+.ctable .pnum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.psit b{display:block}.pok{color:var(--lime)}.pwarn{color:var(--orange)}
+.ctable td.psit small{font-size:12px;margin-top:2px}
+.psetup{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.psetup summary{cursor:pointer;font-weight:700}
+.psetup ol{display:grid;gap:12px;padding-left:20px;max-width:75ch}
+.pro #goConf{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}

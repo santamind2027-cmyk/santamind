@@ -51,6 +51,7 @@
     <a class="btn lnk" id="goMail" href="#email">E-mail</a>
     <a class="btn lnk" id="goInsta" href="#instagram">Instagram</a>
     <a class="btn lnk" id="goContrato" href="#contratos">Contratos</a>
+    <a class="btn lnk" id="goConf" href="#pagamentos" hidden>Pagamentos</a>
     <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
     <button class="btn lnk" id="layoutBtn" type="button">Layout profissional</button>
@@ -104,6 +105,32 @@
     <div id="cquick" class="brow cquick"><button class="btn mini" type="button" data-d="0">Hoje</button><button class="btn mini" type="button" data-d="1">Amanhã</button><button class="btn mini" type="button" data-d="2">Depois de amanhã</button></div>
     <p id="cmsg" class="help" aria-live="polite"></p>
     <div id="cout"></div>
+  </div>
+</section>
+
+<section id="confView" class="settings" hidden aria-label="Conferência de pagamentos">
+  <div class="shead"><h2>Conferência de pagamentos</h2><p>Escolha a data de chegada. O sistema compara os valores do rooming list com os lançamentos do TOTVS e mostra o que não bate e o que falta pagar. Só administradores veem esta tela. Ela não usa IA, então não gasta crédito.</p></div>
+  <div class="spanel">
+    <form id="pform" class="cform">
+      <label>Data de chegada<input id="pdate" type="date" required></label>
+      <div class="brow"><button class="btn pri" type="submit">Conferir</button></div>
+    </form>
+    <p id="pmsg" class="help" aria-live="polite"></p>
+    <div id="pbox" hidden>
+      <p id="pinfo" class="help"></p>
+      <div id="pcards" class="cstats"></div>
+      <div id="pout"></div>
+    </div>
+    <details id="psetup" class="psetup">
+      <summary>Ligar ao TOTVS</summary>
+      <ol class="help">
+        <li><a id="pscript" href="#" target="_blank" rel="noopener">Instale o script no Tampermonkey</a>, no computador em que o PMS fica aberto.</li>
+        <li><button class="btn mini" type="button" id="pkeybtn">Gerar chave</button> <span id="pkeymsg" aria-live="polite"></span>
+          <span id="pkeywrap" class="cform" hidden><label class="cgrow">Chave<input id="pkey" readonly></label></span></li>
+        <li>Recarregue o PMS, clique em Santa Mind no canto inferior esquerdo, cole a chave e clique em Atualizar agora.</li>
+      </ol>
+      <p class="help">Depois disso, os dados se atualizam a cada hora, das 7h às 23h, enquanto o PMS estiver aberto e logado.</p>
+    </details>
   </div>
 </section>
 

@@ -61,3 +61,10 @@ Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as info
 
 Segredos ficam no Supabase Vault e só as funções do servidor conseguem ler.
 O agente Email e o agente Docs ainda não usam esses acessos para ler emails e arquivos: essa é a próxima etapa.
+
+## Conferência de pagamentos (administradores)
+
+No agente **Reservas**, o botão **Conferir pagamentos** compara, por data de chegada, o rooming list do Drive com os lançamentos do TOTVS PMS (`src/conferencia.js`, sem IA).
+A ligação entre os dois é o RECIBO da planilha, que é o Nº Reserva do TOTVS sem o final "-00001".
+Os dados do TOTVS vêm do relatório "Controle de Garantias de Reservas Previstas", enviado pelo userscript `public/santa-mind-garantias.user.js` (Tampermonkey), que roda no navegador com o PMS aberto e logado.
+Ele grava pela função do banco `pms_save_guarantees`, com uma chave gerada na própria tela. O banco guarda só o hash dessa chave.
