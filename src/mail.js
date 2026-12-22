@@ -12,7 +12,7 @@ const when = (d) => {
 };
 const who = (s) => (s || '').replace(/\s*<[^>]*>$/, '') || s || '';
 
-let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false, organizing = false, sched = null, times = [];
+let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false, organizing = false, sched = null, times = [], total = 0, unseen = null;
 
 const msg = (t) => { $('mmsg').textContent = t || ''; };
 
@@ -23,20 +23,21 @@ function showConnect(cancelable) {
   $('mhost').value = st?.host && st.host !== st?.defaults?.host ? st.host : '';
 }
 
-const PRIO = [['', 'Ainda não organizados'], ['urgente', 'Urgente'], ['normal', 'Normal'], ['espera', 'Pode esperar']];
-const pending = () => items.filter((m) => !m.priority);
+const PRIO = [['', 'Ainda não organizados'], ['urgente', 'Urgente'], ['normal', 'Normal'], ['espera', 'Pode esperar'], ['feito', 'Respondidos']];
+const pending = () => items.filter((m) => !m.priority && !m.answered);
+const groupOf = (m) => (m.answered ? 'feito' : m.priority || '');
 
 function row(m) {
   return `<li><button type="button" class="mitem${m.unread ? ' unread' : ''}${m.uid === openUid ? ' on' : ''}" data-uid="${m.uid}">
     <span class="mfrom">${esc(who(m.from))}</span><span class="mdate">${esc(when(m.date))}</span>
-    <span class="msubj">${m.unread ? '<span class="sr">Não lida: </span>' : ''}${esc(m.subject)}</span>${m.summary ? `<span class="msum">${m.suggested ? '<span class="mtag">Resposta sugerida</span>' : ''}${esc(m.summary)}</span>` : ''}</button></li>`;
+    <span class="msubj">${m.unread ? '<span class="sr">Não lida: </span>' : ''}${esc(m.subject)}</span>${m.summary || m.answered ? `<span class="msum">${m.answered ? '<span class="mtag done">Respondido</span>' : m.suggested ? '<span class="mtag">Resposta sugerida</span>' : ''}${esc(m.summary)}</span>` : ''}</button></li>`;
 }
 
 // Sem nenhuma prioridade, lista por data; depois de organizar, em grupos.
 function draw() {
   const left = pending().length;
-  $('mlist').innerHTML = left === items.length ? items.map(row).join('') : PRIO.map(([id, label]) => {
-    const g = items.filter((m) => (m.priority || '') === id);
+  $('mlist').innerHTML = !items.some((m) => m.priority) ? items.map(row).join('') : PRIO.map(([id, label]) => {
+    const g = items.filter((m) => groupOf(m) === id);
     return g.length ? `<li class="mgroup p-${id || 'novo'}">${label} (${g.length})</li>${g.map(row).join('')}` : '';
   }).join('');
   if (!organizing) { $('mai').disabled = !left; $('mai').textContent = left || !items.length ? `Organizar com IA${left ? ` (${left})` : ''}` : 'Tudo organizado'; }
@@ -131,6 +132,10 @@ function openReply(all) {
   $('mreply').hidden = false; $('mrtext').focus();
 }
 
+function drawWho() {
+  $('mwho').textContent = `${st.user} · ${plural(total, 'mensagem', 'mensagens')}${unseen != null ? `, ${plural(unseen, 'não lida', 'não lidas')}` : ''}`;
+}
+
 async function load(append = false) {
   if (busy) return; busy = true;
   msg(append ? 'Carregando mais…' : q ? 'Buscando…' : 'Carregando a caixa de entrada…');
@@ -138,7 +143,7 @@ async function load(append = false) {
     const r = await api.mailCall('list', { page: append ? page + 1 : 0, q });
     page = append ? page + 1 : 0;
     items = append ? items.concat(r.items) : r.items;
-    $('mwho').textContent = `${st.user} · ${r.total} mensagens${r.unseen != null ? `, ${r.unseen} não lidas` : ''}`;
+    total = r.total; unseen = r.unseen; drawWho();
     $('mmore').hidden = !r.more;
     if (r.unseen != null && !q) dispatchEvent(new CustomEvent('mail-unseen', { detail: r.unseen }));
     $('mclear').hidden = !q;
@@ -184,7 +189,10 @@ async function read(uid) {
       body.appendChild(pre);
     }
     const it = items.find((x) => x.uid === uid);
-    if (it) { it.unread = false; draw(); }
+    if (it?.unread && m.seen) {
+      it.unread = false; draw();
+      if (unseen > 0) { unseen--; drawWho(); dispatchEvent(new CustomEvent('mail-unseen', { detail: unseen })); }
+    }
   } catch (e) { box.innerHTML = `<p class="help">${esc(e.message)}</p>`; }
 }
 
@@ -276,7 +284,7 @@ export function openMail() {
         const r = await api.mailCall('reply', { uid: cur.uid, text: t, all: replyAll });
         $('mreply').hidden = true; $('mrtext').value = '';
         const it = items.find((x) => x.uid === cur.uid);
-        if (it) { it.suggested = false; draw(); }
+        if (it) { it.suggested = false; it.answered = true; draw(); }
         const bar = $('mread').querySelector('.mreplybar');
         const note = document.createElement('p'); note.className = 'status on';
         note.textContent = `Resposta enviada para ${[...r.to, ...r.cc].join(', ')}.${r.saved ? ' A cópia está em Enviados.' : ''}`;
