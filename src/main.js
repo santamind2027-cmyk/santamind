@@ -324,9 +324,10 @@ async function enterApp(user) {
     try {
       const { profile } = await api.adminCall('me');
       st.isAdmin = profile.role === 'admin';
+      localStorage.setItem('sm-admin', st.isAdmin ? '1' : '0');
       if (st.isAdmin && !st.settingsReady) { initSettings(profile); st.settingsReady = true; }
     } catch (e) {
-      if (/desativado/i.test(e.message)) { await api.signOut(); throw e; }
+      if (/desativado/i.test(e.message)) { await api.signOut(); st.user = null; throw e; }
     }
     (await api.loadAgents().catch(() => [])).forEach(applyAgent);
     const rows = await api.loadStatus().catch(() => []);
@@ -381,7 +382,7 @@ $('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'
 $('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
 $('allWork').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'work', 'Tarefa de demonstração'), i * 150)));
 $('allPlay').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'play'), i * 150)));
-$('logout').addEventListener('click', async () => { await api.signOut(); st.user = null; st.isAdmin = false; st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
+$('logout').addEventListener('click', async () => { st.user = null; localStorage.removeItem('sm-admin'); await api.signOut(); st.isAdmin = false; st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('lerr'); err.hidden = true;
@@ -426,7 +427,14 @@ setInterval(tick, 10000);
     $('note').textContent = 'Modo demonstração com respostas prontas. Configure o Supabase para usar a Claude.';
   }
   render();
+  // Ao recarregar com sessão ativa, entra direto no hub (na mesma tela); o login só aparece sem sessão.
   const user = await api.currentUser();
-  if (user) await enterApp(user).catch(() => { location.hash = ''; route(); });
-  else { if (location.hash !== '') location.hash = ''; route(); }
+  if (user) {
+    st.user = user;
+    if (!location.hash || location.hash === '#') location.hash = 'escritorio';
+    // Telas só de administrador esperam a confirmação do perfil; as outras aparecem na hora.
+    if (!['#configuracoes', '#pagamentos'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
+    await enterApp(user).catch((e) => { console.error(e); if (!st.user) { location.hash = ''; route(); } });
+  } else { if (location.hash !== '') location.hash = ''; route(); }
+  api.onSignedOut(() => { if (!st.user) return; st.user = null; st.isAdmin = false; localStorage.removeItem('sm-admin'); location.hash = ''; route(); });
 })();

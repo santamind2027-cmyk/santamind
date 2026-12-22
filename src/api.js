@@ -13,6 +13,11 @@ export async function currentUser() {
   return data.session?.user ?? null;
 }
 
+// Avisa quando a sessão termina (saída ou login vencido), para voltar à tela de login.
+export function onSignedOut(fn) {
+  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') fn(); });
+}
+
 export async function signIn(email, password) {
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) throw error;
