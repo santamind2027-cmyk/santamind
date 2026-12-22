@@ -96,11 +96,10 @@ function render() {
   const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
   const direct = $('chat').classList.contains('direct');
   $('chead').innerHTML = `${st.sel === 'hub' ? (PRO ? ico('hub', 42) : hubAv) : avatar(cur, direct ? 64 : 42)}<div class="cwho">${direct ? '<span class="kicker">Conversa direta</span>' : ''}<h3>${esc(cur.name)}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${esc(cur.role)}</small></div>
-    <div class="cacts">${st.sel === 'grupos' && !DEMO ? '<a class="btn mini pri" href="#contratos" id="toContrato">Criar contrato</a>' : ''}${st.sel === 'reservas' && st.isAdmin && !DEMO ? '<a class="btn mini pri" href="#pagamentos">Conferir pagamentos</a>' : ''}${st.isAdmin && !DEMO ? `<button type="button" class="btn mini" id="agEditBtn" aria-expanded="${!$('agEdit').hidden}">Nome e função</button>` : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
+    <div class="cacts">${st.sel === 'grupos' && !DEMO ? '<a class="btn mini pri" href="#contratos" id="toContrato">Criar contrato</a>' : ''}${st.sel === 'reservas' && st.isAdmin && !DEMO ? '<a class="btn mini pri" href="#pagamentos">Conferir pagamentos</a>' : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
   $('tabs').innerHTML = [HUB, ...AG].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${esc(a.name)}</button>`).join('');
   $('sugs').innerHTML = cur.sugs.map((t) => `<button type="button">${esc(t)}</button>`).join('');
   $('q').placeholder = `Escreva para ${cur.name}…`;
-  if (!$('agEdit').hidden && $('agEdit').dataset.id !== st.sel) fillEdit();
   drawMsgs();
 }
 
@@ -168,7 +167,7 @@ function openMenu(id) {
   $('agMenu').innerHTML = `<div class="amhead">${avatar(a, 56)}<div><h3 id="amTitle">${esc(a.name)}</h3><small>${esc(a.role)}</small></div><button type="button" class="btn mini" data-m="close" aria-label="Fechar">✕</button></div>
     <ul class="amlist">${opts.map(([h, t, d]) => item(`a href="#${h}" data-m="go"`, t, d)).join('')}
     ${item('button type="button" data-m="chat"', `Conversar com ${a.name}`, 'Peça ajuda em texto livre. Usa IA.')}
-    ${st.isAdmin && !DEMO ? item('button type="button" data-m="edit"', 'Nome e função', 'Mudar o nome, a função e as instruções deste agente.') : ''}</ul>
+</ul>
     ${a.sugs?.length ? `<p class="amq">Perguntas rápidas</p><div class="amsugs">${a.sugs.map((q) => `<button type="button" data-m="ask">${esc(q)}</button>`).join('')}</div>` : ''}`;
   $('agMenu').dataset.id = id;
   $('agMenu').hidden = false; $('chatBack').hidden = false; document.body.classList.add('modal');
@@ -186,11 +185,14 @@ function closeDirect() {
   $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal');
   render();
 }
-function fillEdit() {
-  const cur = st.sel === 'hub' ? HUB : AG.find((a) => a.id === st.sel);
-  $('agEdit').dataset.id = st.sel;
-  $('aeName').value = cur.name; $('aeRole').value = cur.role; $('aeInst').value = cur.instructions || '';
-  $('aeMsg').textContent = '';
+// Configurações › Agentes: nome, função e instruções de cada agente (só administradores).
+function drawAgentSettings() {
+  $('agSettings').innerHTML = [HUB, ...AG].map((a) => `<form class="sform agset" data-id="${a.id}">
+    <div class="agsethead">${a.id === 'hub' ? (PRO ? ico('hub', 40) : hubAv) : avatar(a, 40)}<b>${esc(a.name)}</b>${a.id === 'hub' ? '<small>Central que encaminha para o agente certo</small>' : ''}</div>
+    <div class="frow"><label>Nome<input name="name" maxlength="40" required value="${esc(a.name)}"></label><label>Função<input name="role" maxlength="120" required value="${esc(a.role)}"></label></div>
+    <label>Instruções: o que ele faz e como deve responder<textarea name="instructions" rows="3" maxlength="4000">${esc(a.instructions || '')}</textarea></label>
+    <div class="brow"><button class="btn pri mini" type="submit">Salvar</button><span class="help" aria-live="polite"></span></div>
+  </form>`).join('');
 }
 // Aplica nome e função vindos do banco nos personagens, nas abas e no escritório.
 function applyAgent(row) {
@@ -305,7 +307,7 @@ function route() {
       if (k === on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
   }
-  if (settings) openSettings();
+  if (settings) { openSettings(); drawAgentSettings(); }
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
   if (cons) openConsulta();
@@ -355,26 +357,24 @@ $('agMenu').addEventListener('click', (e) => {
   if (m === 'close') return closeMenu();
   if (m === 'go') { $('agMenu').hidden = true; $('chatBack').hidden = true; document.body.classList.remove('modal'); return; }
   if (m === 'chat') return openDirect(id);
-  if (m === 'edit') { openDirect(id); $('agEdit').hidden = false; fillEdit(); render(); $('aeName').focus(); return; }
   if (m === 'ask') { openDirect(id); $('q').value = t.textContent; $('q').focus(); }
 });
 $('chead').addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.id === 'closeDirect') closeDirect();
   else if (t.id === 'openDirect') openDirect(st.sel);
-  else if (t.id === 'agEditBtn') { const show = $('agEdit').hidden; $('agEdit').hidden = !show; if (show) { fillEdit(); $('aeName').focus(); } render(); }
 });
 $('chatBack').addEventListener('click', () => { if (!$('agMenu').hidden) closeMenu(); else closeDirect(); });
 addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('agMenu').hidden) closeMenu(); else if ($('chat').classList.contains('direct')) closeDirect(); });
-$('aeCancel').addEventListener('click', () => { $('agEdit').hidden = true; render(); });
-$('agEdit').addEventListener('submit', async (e) => {
+$('agSettings').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = e.submitter, id = $('agEdit').dataset.id;
-  const patch = { name: $('aeName').value.trim().slice(0, 40), role: $('aeRole').value.trim().slice(0, 120), instructions: $('aeInst').value.trim().slice(0, 4000) };
-  if (!patch.name || !patch.role) { $('aeMsg').textContent = 'Preencha o nome e a função.'; return; }
-  btn.disabled = true; $('aeMsg').textContent = 'Salvando…';
-  try { applyAgent(await api.saveAgent(id, patch)); $('agEdit').hidden = true; render(); }
-  catch (err) { $('aeMsg').textContent = err.message; }
+  const f = e.target, btn = e.submitter, note = f.querySelector('.help');
+  const v = (k) => f.elements.namedItem(k).value.trim();
+  const patch = { name: v('name').slice(0, 40), role: v('role').slice(0, 120), instructions: v('instructions').slice(0, 4000) };
+  if (!patch.name || !patch.role) { note.textContent = 'Preencha o nome e a função.'; return; }
+  btn.disabled = true; note.textContent = 'Salvando…';
+  try { applyAgent(await api.saveAgent(f.dataset.id, patch)); render(); f.querySelector('.agsethead b').textContent = patch.name; note.textContent = 'Salvo.'; }
+  catch (err) { note.textContent = err.message; }
   finally { btn.disabled = false; }
 });
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id); });

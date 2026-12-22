@@ -81,13 +81,6 @@
   <div class="agmenu card" id="agMenu" role="dialog" aria-modal="true" aria-labelledby="amTitle" hidden></div>
   <aside class="card chat" id="chat" aria-label="Chat">
     <div class="chead" id="chead"></div>
-    <form id="agEdit" class="agedit" hidden>
-      <label>Nome do agente<input id="aeName" maxlength="40" required placeholder="Ex.: Clara"></label>
-      <label>Função (aparece embaixo do nome)<input id="aeRole" maxlength="120" required placeholder="Ex.: Reservas e pagamentos"></label>
-      <label>Instruções: o que ele faz e como deve responder<textarea id="aeInst" rows="5" maxlength="4000" placeholder="Ex.: Confira pagamentos contra as reservas e aponte divergências. Responda em tópicos curtos."></textarea></label>
-      <p class="help">As regras gerais do hotel (tom de voz, revisão humana, não inventar dados) continuam valendo para todos os agentes.</p>
-      <div class="brow"><button class="btn pri mini" type="submit">Salvar</button><button class="btn mini" type="button" id="aeCancel">Cancelar</button><span id="aeMsg" class="help" aria-live="polite"></span></div>
-    </form>
     <div class="tabs" id="tabs" role="tablist"></div>
     <div class="msgs" id="msgs" aria-live="polite"></div>
     <div class="sugs" id="sugs"></div>
@@ -308,6 +301,7 @@
   <div class="sgrid">
     <nav class="stabs" id="stabs">
       <button type="button" data-t="users" class="on">Usuários</button>
+      <button type="button" data-t="agents">Agentes</button>
       <button type="button" data-t="ai">Inteligência artificial</button>
       <button type="button" data-t="imap">Webmail</button>
       <button type="button" data-t="google">Conta Google</button>
@@ -358,6 +352,11 @@
         </form>
       </section>
 
+      <section data-p="agents" hidden>
+        <h3>Agentes</h3>
+        <p class="help">Nome, função e instruções de cada agente. O nome e a função aparecem no painel e nas conversas. As instruções dizem o que o agente faz e como deve responder. As regras gerais do hotel (tom de voz, revisão humana, não inventar dados) continuam valendo para todos.</p>
+        <div id="agSettings" class="agsettings"></div>
+      </section>
       <section data-p="google" hidden>
         <h3>Conta Google (Drive)</h3>
         <p class="status" id="gstatus"></p>

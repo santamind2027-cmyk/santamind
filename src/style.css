@@ -387,3 +387,8 @@ html.pro #layoutBtn{display:inline-flex}
 .amsugs button{padding:8px 12px;border-radius:8px;border:1px dashed var(--line);background:none;color:var(--white);font:inherit;font-size:13.5px;cursor:pointer}
 .amsugs button:hover{border-color:var(--lime)}
 @media(prefers-reduced-motion:reduce){.agmenu{animation:none}}
+.agsettings{display:grid;gap:12px}
+.agset{border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
+.agsethead{display:flex;align-items:center;gap:10px}.agsethead b{font-size:16px}.agsethead small{color:var(--muted)}
+.agsethead .av{border-radius:10px;display:grid;place-items:center;flex:none}
+.agset textarea{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--navy);color:var(--white);resize:vertical}
