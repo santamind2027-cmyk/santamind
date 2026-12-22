@@ -1,7 +1,7 @@
 // Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
 // Não chama nenhuma IA, então não gasta crédito. Qualquer pessoa ativa da equipe pode usar (somente leitura).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { browse, DriveError, gestaoLookup, type GestaoKind, roomingLookup, roomingPeriod, search } from "../_shared/drive.ts";
+import { browse, DriveError, gestaoLookup, type GestaoKind, gestaoRooming, roomingLookup, roomingPeriod, search } from "../_shared/drive.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -32,8 +32,9 @@ Deno.serve(async (req) => {
     if (body.action === "gestao") {
       const kind = str(body.kind, 20), y = Number(body.year), m = Number(body.month), months = Number(body.months) || 1;
       if (!["cartas", "remarcacoes", "estornos"].includes(kind)) return json({ error: "Função inválida." }, 400);
-      if (kind !== "cartas" && !(y >= 2020 && y <= 2100 && m >= 1 && m <= 12 && months >= 1 && months <= 3)) return json({ error: "Escolha um mês válido." }, 400);
-      return json(await gestaoLookup(admin, kind as GestaoKind, y, m, months));
+      if (!body.month || kind === "cartas") return json(await gestaoLookup(admin, kind as GestaoKind));
+      if (!(y >= 2020 && y <= 2100 && m >= 1 && m <= 12 && months >= 1 && months <= 3)) return json({ error: "Escolha um mês válido." }, 400);
+      return json(await gestaoRooming(admin, kind as GestaoKind, y, m, months));
     }
     if (body.action === "search") return json(await search(admin, str(body.q, 100)));
     return json(await browse(admin, str(body.folder, 100) || undefined, str(body.page, 500) || undefined));

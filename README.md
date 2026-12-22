@@ -67,10 +67,8 @@ O agente Email e o agente Docs ainda não usam esses acessos para ler emails e a
 O agente **Gerenciamento** (`src/gestao.js`, `supabase/functions/_shared/gestao.ts`) só lê as planilhas, sem IA nas telas:
 
 - **Cartas de crédito:** planilha com "Cartas de crédito" no nome, solta na pasta do hub. O vencimento é a emissão mais a validade.
-- **Remarcações:** reservas com "remarcação" na observação do rooming list.
-- **Estornos:** reservas com A PAGAR negativo ou "estorno" na observação do rooming list.
-
-Se a pasta do hub tiver uma planilha com "Estorno" ou "Remarcação" no nome, ela aparece na tela correspondente.
+- **Estornos** e **Remarcações:** planilhas com "Estornos" e "Remarcações" no nome, soltas na mesma pasta. A tela mostra as colunas que existirem, com totais pela coluna SITUAÇÃO e pela coluna VALOR.
+- **Conferir com o rooming list:** opcional nas duas telas; lista reservas com "remarcação" na observação, ou com A PAGAR negativo, para achar o que ficou fora da planilha.
 
 ## Conferência de pagamentos (administradores)
 

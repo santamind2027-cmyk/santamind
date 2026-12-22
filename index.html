@@ -136,13 +136,22 @@
   <div class="spanel">
     <nav class="ktabs" id="gtabs" aria-label="Funções do gerenciamento"></nav>
     <form id="gfilter" class="cform">
-      <label class="gper">A partir de<input id="gmonth" type="month" required></label>
-      <label class="gper">Período<select id="gspan"><option value="1">1 mês</option><option value="3">3 meses</option></select></label>
       <label class="cgrow">Buscar<input id="gq" type="search"></label>
       <div class="brow"><button class="btn" type="submit">Atualizar</button></div>
     </form>
     <p id="gmsg" class="help" aria-live="polite"></p>
     <div id="gout"></div>
+    <details id="groom" class="psetup" hidden>
+      <summary>Conferir com o rooming list</summary>
+      <p id="gnote" class="help"></p>
+      <form id="gperiod" class="cform">
+        <label>A partir de<input id="gmonth" type="month" required></label>
+        <label>Período<select id="gspan"><option value="1">1 mês</option><option value="3">3 meses</option></select></label>
+        <div class="brow"><button class="btn" type="submit">Conferir</button></div>
+      </form>
+      <p id="gbmsg" class="help" aria-live="polite"></p>
+      <div id="gbook"></div>
+    </details>
   </div>
 </section>
 

@@ -2,7 +2,7 @@
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { type Card, cardFor, cardsText, isRebooked, isRefund, monthsFrom, parseCards, parseTable } from "./gestao.ts";
+import { type Card, cardFor, cardsText, isRebooked, isRefund, monthsFrom, parseCards, parseTable, tablesText } from "./gestao.ts";
 import { answerRooming, datedRooms, parseRooming, queryRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
@@ -368,48 +368,50 @@ async function readCards(token: string, folder: { folder_id?: string; folder_nam
   return { file, cards };
 }
 
-export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind, y: number, m: number, months: number) {
+// Cartas, estornos e remarcações vêm cada um da sua planilha.
+export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind) {
   const token = await driveToken(admin);
   const folder = await hubFolder(admin);
   if (kind === "cartas") {
     const { file, cards } = await readCards(token, folder);
     return { arquivo: fileRef(file), cartas: cards };
   }
-  // Se existir uma planilha própria do assunto, ela aparece junto com o que está marcado no rooming list.
   const file = await subjectSheet(token, folder.folder_id, kind);
   const wb = file ? await workbook(token, file) : null;
+  return { pasta: folder.folder_name ?? null, planilha: file && wb ? { arquivo: fileRef(file), tabelas: parseTable(wb) } : null };
+}
+
+// Conferência opcional: o que está marcado no rooming list (observação ou A PAGAR negativo) no período.
+export async function gestaoRooming(admin: SupabaseClient, kind: GestaoKind, y: number, m: number, months: number) {
   const { from, to } = monthsFrom(y, m, months);
   const rooming = await roomingPeriod(admin, from, to);
-  const test = kind === "remarcacoes" ? isRebooked : isRefund;
-  // Sem a planilha de cartas, os estornos aparecem do mesmo jeito, só sem o cruzamento.
-  const cards = kind === "estornos" ? await readCards(token, folder).then((r) => r.cards).catch(() => [] as Card[]) : [];
+  // Sem a planilha de cartas, a lista aparece do mesmo jeito, só sem o cruzamento.
+  const cards = kind === "estornos" ? await readCards(await driveToken(admin), await hubFolder(admin)).then((r) => r.cards).catch(() => [] as Card[]) : [];
   return {
-    planilha: file && wb ? { arquivo: fileRef(file), tabelas: parseTable(wb) } : null,
     arquivos: rooming.arquivos, faltando: rooming.faltando,
-    reservas: rooming.reservas.filter(test).map((x) => ({ ...x, carta: cardFor(x, cards)?.numero ?? null })).sort((a, b) => a.entrada.localeCompare(b.entrada) || a.apto.localeCompare(b.apto, "pt-BR", { numeric: true })),
+    reservas: rooming.reservas.filter(kind === "remarcacoes" ? isRebooked : isRefund).map((x) => ({ ...x, carta: cardFor(x, cards)?.numero ?? null }))
+      .sort((a, b) => a.entrada.localeCompare(b.entrada) || a.apto.localeCompare(b.apto, "pt-BR", { numeric: true })),
   };
 }
 
-// Contexto da conversa com o agente de Gerenciamento. As cartas vão sempre; o rooming list só quando a pergunta pede.
+// Contexto da conversa com o agente de Gerenciamento. As cartas vão sempre; as outras planilhas, quando a pergunta pede.
 export async function gestaoContext(admin: SupabaseClient, message: string): Promise<string> {
   const token = await driveToken(admin);
-  const { file, cards } = await readCards(token, await hubFolder(admin));
-  let out = `--- Cartas de crédito (planilha "${file.name}"; ${file.webViewLink ?? ""})\n${cardsText(cards, keywords(message))}`;
-  const t = strip(message.toLowerCase());
+  const folder = await hubFolder(admin);
+  const t = strip(message.toLowerCase()), words = keywords(message);
   const wants = [/remarca/.test(t) && "remarcacoes", /estorn|devol|reembols/.test(t) && "estornos"].filter(Boolean) as GestaoKind[];
-  if (wants.length) {
-    const today = todaySP(), asked = monthsIn(message, datesIn(message, today))[0];
-    const m = asked ? MONTHS.indexOf(asked.name) + 1 : today.m, y = asked ? asked.y ?? yearFor(m, today) : today.y;
-    const { from, to } = monthsFrom(y, m, asked ? 1 : 3);
-    const rooming = await roomingPeriod(admin, from, to);
-    for (const kind of wants) {
-      const list = rooming.reservas.filter(kind === "remarcacoes" ? isRebooked : isRefund);
-      out += `\n\n--- ${kind === "remarcacoes" ? "Reservas marcadas como remarcação" : "Possíveis estornos (anotação de estorno ou A PAGAR negativo, que é crédito do hóspede)"} no rooming list, ${from} a ${to}: ${list.length}\n` +
-        list.slice(0, 50).map((x) => `- ${[`Apto ${x.apto}`, x.cliente, `${x.entrada} a ${x.saida}`, x.recibo && `recibo ${x.recibo}`, x.pago && `pago ${x.pago}`, x.apagar && `a pagar ${x.apagar}`, kind === "estornos" && cardFor(x, cards) && `já tem a carta de crédito ${cardFor(x, cards)!.numero}`, x.obs].filter(Boolean).join(" | ")}`).join("\n");
-      if (rooming.faltando.length) out += `\nSem arquivo no Drive: ${rooming.faltando.join(", ")}.`;
-    }
-  }
-  return out.slice(0, MAX_FILE_CHARS * 2);
+  const parts = await Promise.all([
+    ...wants.map(async (kind) => {
+      const label = kind === "remarcacoes" ? "Remarcações" : "Estornos";
+      const file = await subjectSheet(token, folder.folder_id, kind);
+      const wb = file ? await workbook(token, file) : null;
+      if (!file || !wb) return `--- ${label}: a planilha ainda não existe na pasta do hub (o nome precisa ter "${label}").`;
+      return `--- ${label} (planilha "${file.name}"; ${file.webViewLink ?? ""})\n${tablesText(parseTable(wb), words)}`;
+    }),
+    readCards(token, folder).then(({ file, cards }) => `--- Cartas de crédito (planilha "${file.name}"; ${file.webViewLink ?? ""})\n${cardsText(cards, words)}`)
+      .catch((e) => { if (e instanceof DriveError) return `--- Cartas de crédito: ${e.message}`; throw e; }),
+  ]);
+  return parts.map((p) => p.slice(0, MAX_FILE_CHARS)).join("\n\n");
 }
 
 /* ---------- navegação direta (aba Drive do hub, sem IA) ---------- */

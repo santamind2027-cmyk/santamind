@@ -111,6 +111,18 @@ export function parseTable(wb: XLSX.WorkBook, max = 1000): { aba: string; coluna
   });
 }
 
+// Para a conversa: primeiro as linhas citadas na pergunta, depois as mais recentes (fim da planilha). Sem colunas de CPF ou Pix.
+export function tablesText(tables: ReturnType<typeof parseTable>, words: string[], max = 40): string {
+  const text = tables.map(({ aba, colunas, linhas }) => {
+    const show = colunas.map((c, i) => (/cpf|pix|conta/.test(fold(c)) ? -1 : i)).filter((i) => i >= 0);
+    const hit = (l: string[]) => words.some((w) => w.length >= 3 && fold(l.join(" ")).includes(fold(w)));
+    const rows = [...linhas.filter(hit), ...linhas.filter((l) => !hit(l)).reverse()].slice(0, max);
+    return `Aba ${aba}: ${linhas.length} linha(s)${linhas.length > max ? `, mostrando ${max}` : ""}.\n` +
+      rows.map((l) => "- " + show.filter((i) => l[i]).map((i) => `${colunas[i] || "?"}: ${l[i]}`).join(" | ")).join("\n");
+  }).join("\n");
+  return text || "A planilha está vazia ou sem cabeçalho.";
+}
+
 /* ---------- marcações no rooming list ---------- */
 type Booking = { obs: string; apagar: string };
 export const isRebooked = (x: Booking) => /remarca/.test(fold(x.obs));

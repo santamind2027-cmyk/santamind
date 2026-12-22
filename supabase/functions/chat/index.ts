@@ -152,7 +152,7 @@ async function docsContext(text: string): Promise<string> {
   }
 }
 
-// Para o agente de Gerenciamento: cartas de crédito, remarcações e possíveis estornos, lidos agora das planilhas.
+// Para o agente de Gerenciamento: cartas de crédito, remarcações e estornos, lidos agora das planilhas.
 async function gestaoPrompt(text: string): Promise<string> {
   const head = "\n\n# Planilhas do Google Drive\n";
   try {

@@ -412,7 +412,6 @@ html.pro #layoutBtn{display:inline-flex}
 .kstsel.kst-rascunho{color:var(--muted)}.kstsel.kst-enviado{color:var(--orange);border-color:rgba(240,132,22,.5)}.kstsel.kst-assinado{color:var(--lime);border-color:rgba(190,225,35,.5)}
 
 /* gerenciamento: cartas de crédito, remarcações e estornos */
-.gper[hidden]{display:none}
 .kst.warn{background:rgba(240,132,22,.18);color:#ffb871}.kst.mute{background:rgba(255,255,255,.08);color:var(--muted)}
 .kst{white-space:nowrap}
 .cform select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white);font:inherit;font-size:16px;font-weight:400;color-scheme:dark}
