@@ -174,14 +174,14 @@ export async function saveHotel(d) {
   if (error || !data?.length) throw new Error('Só administradores alteram os dados do hotel.');
 }
 export async function listContracts() {
-  const { data, error } = await sb.from('contracts').select('id, client, checkin, total, data, status, cancel_reason, cancelled_at, created_at, updated_at').order('updated_at', { ascending: false }).limit(300);
+  const { data, error } = await sb.from('contracts').select('id, client, checkin, total, data, status, prev_status, cancel_reason, cancelled_at, created_at, updated_at').order('updated_at', { ascending: false }).limit(300);
   if (error) throw new Error(error.message);
   return data;
 }
-export async function setContractStatus(id, status, reason) {
+export async function setContractStatus(id, status, reason, prev) {
   const { data: u } = await sb.auth.getUser();
   const patch = status === 'cancelado'
-    ? { status, cancel_reason: reason || null, cancelled_at: new Date().toISOString() }
+    ? { status, prev_status: prev || null, cancel_reason: reason || null, cancelled_at: new Date().toISOString() }
     : { status, cancel_reason: null, cancelled_at: null };
   const { error } = await sb.from('contracts').update({ ...patch, updated_by: u.user?.id, updated_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);

@@ -197,6 +197,7 @@ async function save() {
 }
 /* ---------- gestão de contratos ---------- */
 let all = [];
+const STEPS = [['rascunho', 'Rascunho'], ['enviado', 'Enviado'], ['assinado', 'Assinado']];
 const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 async function list() {
   $('klmsg').textContent = 'Carregando contratos…';
@@ -205,7 +206,7 @@ async function list() {
 }
 function drawList() {
   const q = fold($('kq').value.trim()), stf = $('kst').value;
-  const rows = all.filter((r) => (!stf || r.status === stf) && (!q || fold([r.client, r.data?.kdoc, r.data?.kresp, r.data?.kmail].join(' ')).includes(q)));
+  const rows = all.filter((r) => (!stf || (stf === 'abertos' ? r.status !== 'cancelado' : r.status === stf)) && (!q || fold([r.client, r.data?.kdoc, r.data?.kresp, r.data?.kmail].join(' ')).includes(q)));
   const aptos = (r) => (r.data?.rooms || []).reduce((n, x) => n + num(x.qtd), 0);
   $('klist').innerHTML = rows.length ? rows.map((r) => {
     const canc = r.status === 'cancelado';
@@ -214,7 +215,7 @@ function drawList() {
       <td>${r.data?.kin ? `${dbr(r.data.kin)} a ${dbr(r.data.kout)}` : '—'}</td>
       <td>${aptos(r) || '—'}</td>
       <td>${r.total != null ? brl(r.total) : '—'}</td>
-      <td><span class="kst ${canc ? 'off' : 'on'}">${canc ? 'Cancelado' : 'Ativo'}</span>${canc && r.cancel_reason ? `<br><small>${esc(r.cancel_reason)}</small>` : ''}</td>
+      <td>${canc ? `<span class="kst off">Cancelado</span>${r.cancel_reason ? `<br><small>${esc(r.cancel_reason)}</small>` : ''}` : `<select class="kstsel kst-${r.status}" data-a="status" aria-label="Situação do contrato de ${esc(r.client)}">${STEPS.map(([v, t]) => `<option value="${v}"${v === r.status ? ' selected' : ''}>${t}</option>`).join('')}</select>`}</td>
       <td>${new Date(r.updated_at || r.created_at).toLocaleDateString('pt-BR')}</td>
       <td class="kacts"><button type="button" class="btn mini" data-a="edit">Editar</button><button type="button" class="btn mini" data-a="print">Imprimir</button><button type="button" class="btn mini" data-a="dup">Duplicar</button>${canc ? '<button type="button" class="btn mini" data-a="react">Reativar</button>' : '<button type="button" class="btn mini kdanger" data-a="cancel">Cancelar</button>'}</td></tr>`;
   }).join('') : `<tr><td colspan="7" class="help">${all.length ? 'Nenhum contrato encontrado com esse filtro.' : 'Nenhum contrato salvo ainda.'}</td></tr>`;
@@ -227,11 +228,11 @@ async function listAction(a, r) {
   if (a === 'cancel') {
     const why = prompt(`Cancelar o contrato de ${r.client}?\nEle continua na lista como cancelado e pode ser reativado.\n\nMotivo (opcional):`);
     if (why === null) return;
-    try { await api.setContractStatus(r.id, 'cancelado', why.trim()); $('klmsg').textContent = `Contrato de ${r.client} cancelado.`; list(); } catch (e) { $('klmsg').textContent = e.message; }
+    try { await api.setContractStatus(r.id, 'cancelado', why.trim(), r.status); $('klmsg').textContent = `Contrato de ${r.client} cancelado.`; list(); } catch (e) { $('klmsg').textContent = e.message; }
     return;
   }
   if (a === 'react') {
-    try { await api.setContractStatus(r.id, 'ativo'); $('klmsg').textContent = `Contrato de ${r.client} reativado.`; list(); } catch (e) { $('klmsg').textContent = e.message; }
+    try { await api.setContractStatus(r.id, r.prev_status || 'rascunho'); $('klmsg').textContent = `Contrato de ${r.client} reativado.`; list(); } catch (e) { $('klmsg').textContent = e.message; }
   }
 }
 
@@ -252,6 +253,13 @@ function wire() {
   $('klist').addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const r = all.find((x) => x.id === b.closest('tr').dataset.id); if (r) listAction(b.dataset.a, r);
+  });
+  $('klist').addEventListener('change', async (e) => {
+    if (e.target.dataset.a !== 'status') return;
+    const r = all.find((x) => x.id === e.target.closest('tr').dataset.id); if (!r) return;
+    const v = e.target.value, label = STEPS.find(([k]) => k === v)?.[1];
+    try { await api.setContractStatus(r.id, v); r.status = v; $('klmsg').textContent = `Contrato de ${r.client}: ${label}.`; e.target.className = `kstsel kst-${v}`; }
+    catch (x) { $('klmsg').textContent = x.message; e.target.value = r.status; }
   });
   $('kfilter').addEventListener('submit', (e) => e.preventDefault());
   $('kq').addEventListener('input', drawList);

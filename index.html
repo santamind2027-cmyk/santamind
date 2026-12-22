@@ -265,7 +265,7 @@
     <div id="kListBox" hidden>
       <form id="kfilter" class="dbar" role="search">
         <input id="kq" type="search" placeholder="Buscar por cliente, CNPJ/CPF ou responsável…" aria-label="Buscar contratos">
-        <select id="kst" aria-label="Situação"><option value="">Todos</option><option value="ativo" selected>Ativos</option><option value="cancelado">Cancelados</option></select>
+        <select id="kst" aria-label="Situação"><option value="abertos" selected>Em andamento</option><option value="rascunho">Rascunho</option><option value="enviado">Enviado</option><option value="assinado">Assinado</option><option value="cancelado">Cancelado</option><option value="">Todos</option></select>
       </form>
       <p id="klmsg" class="help" aria-live="polite"></p>
       <div class="ktablewrap"><table class="ctable ktable"><thead><tr><th>Cliente</th><th>Estadia</th><th>Aptos</th><th>Total</th><th>Situação</th><th>Atualizado</th><th><span class="sr">Ações</span></th></tr></thead><tbody id="klist"></tbody></table></div>

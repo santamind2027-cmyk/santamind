@@ -404,3 +404,5 @@ html.pro #layoutBtn{display:inline-flex}
 .kst.on{background:rgba(190,225,35,.14);color:var(--lime)}.kst.off{background:rgba(172,51,65,.2);color:#ff8a96}
 .ktable tr.kcanc td:not(.kacts){opacity:.6}
 .btn.kdanger:hover{border-color:#ff8a96;color:#ff8a96}
+.kstsel{font:inherit;font-size:13px;font-weight:700;padding:4px 8px;border-radius:999px;border:1px solid var(--line);background:var(--navy);color:var(--white);cursor:pointer}
+.kstsel.kst-rascunho{color:var(--muted)}.kstsel.kst-enviado{color:var(--orange);border-color:rgba(240,132,22,.5)}.kstsel.kst-assinado{color:var(--lime);border-color:rgba(190,225,35,.5)}
