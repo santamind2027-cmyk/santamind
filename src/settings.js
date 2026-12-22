@@ -57,6 +57,13 @@ let aiState = { ai: {}, envClaude: false };
 const hasKey = (p) => Boolean(aiState.ai.keys?.[p]) || (p === 'anthropic' && aiState.envClaude);
 const modelsOf = (p) => aiState.ai.models?.[p] ?? (p === 'anthropic' ? ['claude-opus-5-5'] : []);
 
+// Com um serviço intermediário, a mesma chave pode ter modelos de várias marcas: mostra o endereço dele no nome.
+const provLabel = (p) => {
+  const base = aiState.ai.base?.[p];
+  if (!base) return PROV_INFO[p].label;
+  try { return `${new URL(base).host} (Claude e outros)`; } catch { return PROV_INFO[p].label; }
+};
+
 function drawProviders() {
   $('provs').innerHTML = Object.entries(PROV_INFO).map(([p, i]) => {
     const k = aiState.ai.keys?.[p];
@@ -64,18 +71,22 @@ function drawProviders() {
     return `<div class="prov" data-p="${p}"><h4>${i.label}</h4><p class="status ${hasKey(p) ? 'on' : 'off'}">${st}</p>
       <input type="password" autocomplete="off" placeholder="${i.ph}" aria-label="Chave da ${i.label}">
       ${p === 'anthropic' ? `<input type="url" data-f="base" autocomplete="off" placeholder="Endereço da API (opcional), ex.: https://api.exemplo.com" aria-label="Endereço da API da Claude" value="${esc(aiState.ai.base?.anthropic || '')}"><small class="help">Deixe vazio para usar a Anthropic direto. Preencha só se usar um serviço intermediário.</small>` : ''}
-      <div class="brow"><button class="btn pri mini" type="button" data-a="save">Salvar e testar</button>${hasKey(p) ? '<button class="btn mini" type="button" data-a="test">Testar</button><button class="btn mini" type="button" data-a="remove">Remover</button>' : ''}</div>
+      <div class="brow"><button class="btn pri mini" type="button" data-a="save">Salvar e testar</button>${hasKey(p) ? '<button class="btn mini" type="button" data-a="test">Atualizar modelos</button><button class="btn mini" type="button" data-a="remove">Remover</button>' : ''}</div>
       <a href="${i.url}" target="_blank" rel="noopener">Onde criar a chave</a></div>`;
   }).join('');
 }
 
+const OTHER = '__outro';
+
 function choiceRow(id, name, cur, isDefault) {
   const provs = Object.keys(PROV_INFO).filter(hasKey);
   const p = cur?.provider && provs.includes(cur.provider) ? cur.provider : (isDefault ? provs[0] : '');
-  const provSel = `<select data-k="p" aria-label="IA de ${esc(name)}">${isDefault ? '' : '<option value="">Usar a padrão</option>'}${provs.map((x) => `<option value="${x}"${x === p ? ' selected' : ''}>${PROV_INFO[x].label}</option>`).join('')}</select>`;
+  const provSel = `<select data-k="p" aria-label="IA de ${esc(name)}">${isDefault ? '' : '<option value="">Usar a padrão</option>'}${provs.map((x) => `<option value="${x}"${x === p ? ' selected' : ''}>${esc(provLabel(x))}</option>`).join('')}</select>`;
   const models = p ? modelsOf(p) : [];
-  const m = cur?.model && models.includes(cur.model) ? cur.model : models[0];
-  const modSel = p ? `<select data-k="m" aria-label="Modelo de ${esc(name)}">${models.map((x) => `<option${x === m ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : '<small class="help">—</small>';
+  // O modelo salvo continua aparecendo mesmo fora da lista, para a tela não mostrar um que não está em uso.
+  const m = p && p === cur?.provider && cur.model ? cur.model : models[0];
+  const off = m && !models.includes(m) ? `<option value="${esc(m)}" selected>${esc(m)} (fora da lista)</option>` : '';
+  const modSel = p ? `<select data-k="m" aria-label="Modelo de ${esc(name)}">${models.map((x) => `<option${x === m ? ' selected' : ''}>${esc(x)}</option>`).join('')}${off}<option value="${OTHER}">Outro: digitar o nome…</option></select>` : '<small class="help">—</small>';
   return `<tr data-id="${id}"><td><b>${esc(name)}</b>${isDefault ? '<br><small class="help">Padrão</small>' : ''}</td><td>${provSel}</td><td>${modSel}</td></tr>`;
 }
 
@@ -93,7 +104,7 @@ async function loadAI() {
 function readAssign() {
   const out = { default: null, agents: {} };
   $('abody').querySelectorAll('tr').forEach((tr) => {
-    const p = tr.querySelector('[data-k="p"]')?.value, m = tr.querySelector('[data-k="m"]')?.value;
+    const p = tr.querySelector('[data-k="p"]')?.value, m = tr.querySelector('[data-k="m"]')?.value.trim();
     const c = p && m ? { provider: p, model: m } : null;
     if (tr.dataset.id === 'default') out.default = c; else if (c) out.agents[tr.dataset.id] = c;
   });
@@ -168,11 +179,19 @@ export function initSettings(profile) {
     const r = await run(b, () => act === 'save' ? api.adminCall('ai.key.save', { provider: p, key: box.querySelector('input[type="password"]').value, base: box.querySelector('[data-f="base"]')?.value || '' })
       : act === 'test' ? api.adminCall('ai.key.test', { provider: p })
       : api.adminCall('ai.key.remove', { provider: p }),
-      (x) => act === 'remove' ? `Chave da ${label} removida.` : `${label} funcionando: ${x.models} modelos disponíveis.`);
+      (x) => act === 'remove' ? `Chave da ${label} removida.` : `${label}: lista atualizada, ${x.models} modelos disponíveis. Escolha o modelo na tabela abaixo e clique em Salvar escolhas.`);
     if (r) loadAI();
   });
   // Ao trocar a IA de uma linha, recarrega a lista de modelos dela.
   $('abody').addEventListener('change', (e) => {
+    // "Outro": troca a lista por um campo para digitar o nome exato do modelo.
+    if (e.target.dataset.k === 'm' && e.target.value === OTHER) {
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.dataset.k = 'm'; inp.required = true; inp.maxLength = 120; inp.autocomplete = 'off';
+      inp.placeholder = 'nome exato do modelo'; inp.setAttribute('aria-label', e.target.getAttribute('aria-label'));
+      e.target.replaceWith(inp); inp.focus();
+      return;
+    }
     if (e.target.dataset.k !== 'p') return;
     const pick = readAssign();
     const tr = e.target.closest('tr'), p = e.target.value;
