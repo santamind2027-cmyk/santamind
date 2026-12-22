@@ -177,3 +177,13 @@ export async function saveContract(id, row) {
   if (error) throw new Error(error.message);
   return data;
 }
+export async function loadRoomTypes() {
+  const { data, error } = await sb.from('room_types').select('name').order('created_at');
+  if (error) throw new Error(error.message);
+  return data.map((r) => r.name);
+}
+export async function addRoomTypes(names) {
+  if (!names.length) return;
+  const { error } = await sb.from('room_types').upsert(names.map((name) => ({ name })), { onConflict: 'name', ignoreDuplicates: true });
+  if (error) throw new Error(error.message);
+}

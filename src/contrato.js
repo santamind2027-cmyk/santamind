@@ -17,7 +17,7 @@ const weekday = (iso) => DIAS[new Date(iso + 'T12:00:00Z').getUTCDay()];
 const INCLUI = 'Pensão Completa (Três Refeições diárias + Lanche), Recreação, Campo de Futebol, Quadra Poliesportiva, Salão de Jogos, Piscina, Sauna, Cachoeira, Caminhada.';
 const ROOMS = [['DUPLO STANDART', ''], ['DUPLO SUÍTE MATA', ''], ['DUPLO SUÍTE COM AR', '']];
 
-let ready = false, hotel = {}, isAdmin = false, editingId = null, rooms = [];
+let types = ROOMS.map(([t]) => t), ready = false, hotel = {}, isAdmin = false, editingId = null, rooms = [];
 const msg = (t) => { $('ktmsg').textContent = t || ''; };
 
 /* ---------- formulário ---------- */
@@ -26,7 +26,7 @@ const F = ['ktipo', 'knome', 'kend', 'kcep', 'kdoc', 'kfone', 'kcel', 'kmail', '
 
 function drawRooms() {
   $('krooms').innerHTML = rooms.map((r, i) => `<div class="krow" data-i="${i}">
-    <label>Tipo de apartamento<input data-k="tipo" value="${esc(r.tipo)}"></label>
+    <label>Tipo de apartamento<input data-k="tipo" list="ktypes" value="${esc(r.tipo)}"></label>
     <label>Quantidade<input data-k="qtd" inputmode="numeric" value="${esc(r.qtd)}"></label>
     <label>Valor combinado (por apto)<input data-k="preco" inputmode="decimal" value="${esc(r.preco)}" placeholder="0,00"></label>
     <span class="ksub">${brl(num(r.qtd) * num(r.preco))}</span>
@@ -57,7 +57,7 @@ function collect() {
 }
 function fill(d) {
   F.forEach((k) => { if (d[k] != null) $(k).value = d[k]; });
-  rooms = (d.rooms?.length ? d.rooms : ROOMS.map(([tipo, preco]) => ({ tipo, qtd: '', preco }))).map((r) => ({ ...r }));
+  rooms = (d.rooms?.length ? d.rooms : types.map((tipo) => ({ tipo, qtd: '', preco: '' }))).map((r) => ({ ...r }));
   drawRooms();
 }
 function blank() {
@@ -161,8 +161,17 @@ ol.al{list-style:lower-alpha;margin:0 0 10px 28px;padding:0;text-align:justify}o
 .sign{break-inside:avoid;margin-top:24px}.sign>div{width:70%;margin:44px auto 0;text-align:center}.sign span{display:block;border-top:1px solid #111;margin-bottom:4px}.sign b,.sign small{display:block}
 .sign .tw{display:flex;gap:24px;width:100%}.sign .tw>div{flex:1;margin-top:40px;text-align:center}`;
 
+// Tipos novos digitados no contrato ficam salvos para os próximos (só o nome; o valor é combinado em cada grupo).
+async function rememberTypes() {
+  const novos = [...new Set(rooms.map((r) => r.tipo.trim().toUpperCase()).filter((t) => t && !types.includes(t)))];
+  if (!novos.length) return;
+  try { await api.addRoomTypes(novos); types = types.concat(novos); drawTypes(); } catch { /* sem permissão ou fora do ar: segue sem salvar o tipo */ }
+}
+function drawTypes() { $('ktypes').innerHTML = types.map((t) => `<option value="${esc(t)}">`).join(''); }
+
 function openDoc() {
   const d = collect();
+  rememberTypes();
   if (!d.knome) { msg('Preencha pelo menos o nome do cliente.'); $('knome').focus(); return; }
   const w = window.open('', '_blank');
   if (!w) { msg('O navegador bloqueou a janela. Libere pop-ups para o hub e tente de novo.'); return; }
@@ -176,6 +185,7 @@ function openDoc() {
 /* ---------- salvar e listar ---------- */
 async function save() {
   const d = collect();
+  rememberTypes();
   if (!d.knome) { msg('Preencha pelo menos o nome do cliente.'); return; }
   const t = totals();
   try {
@@ -228,7 +238,11 @@ function wire() {
 
 export async function openContrato(admin) {
   isAdmin = admin;
-  if (!ready) { ready = true; wire(); blank(); }
+  if (!ready) {
+    ready = true; wire();
+    try { const t = await api.loadRoomTypes(); if (t.length) types = t; } catch { /* usa os tipos padrão */ }
+    drawTypes(); blank();
+  }
   $('khotel').hidden = !isAdmin;
   try { hotel = await api.loadHotel(); fillHotel(); } catch (e) { msg(e.message); }
   list();
