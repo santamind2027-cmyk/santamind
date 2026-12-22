@@ -55,6 +55,7 @@ Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as info
 
 - **Usuários:** criar, trocar papel (Equipe ou Administrador), trocar senha, desativar.
 - **Inteligência artificial:** chaves da Claude, do Google Gemini e da OpenAI (cada uma testada, com a lista de modelos carregada da própria IA) e a escolha de IA e modelo por agente. A IA padrão atende a central e escolhe o agente.
+  Com um serviço intermediário no cartão da Claude, a mesma chave aceita modelos de outras marcas (GPT, Grok, GLM, Kimi): clique em **Atualizar modelos** depois de mudar o grupo da chave, ou escolha **Outro** e digite o nome.
 - **Webmail:** dados IMAP (servidor, porta, usuário, senha). A conexão é testada antes de salvar.
 - **Conta Google:** Client ID e Client Secret de um cliente OAuth do Google Cloud, depois "Conectar conta Google".
   URI de redirecionamento: `https://zrolohiliupyiuywtelz.supabase.co/functions/v1/google-callback`.

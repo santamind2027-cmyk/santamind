@@ -162,6 +162,7 @@ code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;ove
 .utable{width:100%;border-collapse:collapse;font-size:14px}
 .utable th{text-align:left;color:var(--muted);font-size:13px;padding:8px;border-bottom:1px solid var(--line)}
 .utable td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.utable input[data-k]{min-height:36px;font-size:14px;padding:4px 8px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white)}
 .utable select{min-height:36px;font-size:14px;padding:4px 8px}
 .pwf{display:flex;gap:6px}.pwf input{min-height:36px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--navy);color:#fff;width:140px}
 .sform>.btn{justify-self:start}

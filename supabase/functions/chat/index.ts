@@ -2,7 +2,7 @@
 // chama a IA configurada para esse agente (Claude, Gemini ou OpenAI) e devolve a resposta
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { AIError, type Cred, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
+import { AIError, type Cred, FALLBACK_CHOICE, isClaude, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
 import { driveContext, DriveError, gestaoContext } from "../_shared/drive.ts";
 
 const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs", "gestao"] as const;
@@ -111,6 +111,8 @@ async function streamWithRetry(ai: AiSettings, choice: ModelChoice, key: Cred, s
     if (NO_BALANCE.test((e as AIError).message)) {
       throw new AIError("anthropic", "Claude: o saldo da chave acabou. Recarregue os créditos no painel do serviço da API ou escolha outra IA em Configurações.", 402);
     }
+    // Modelo de outra marca escolhido pela equipe: não troca por um Claude (mais caro) sem avisar.
+    if (!isClaude(choice.model)) throw e;
     const tried = [choice.model];
     let last = e as AIError;
     const available = ai.models?.anthropic ?? [];

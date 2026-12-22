@@ -67,13 +67,13 @@ function detail(e: InstanceType<typeof Anthropic.APIError>): string {
   return msg ? ` (${String(msg).slice(0, 160)})` : "";
 }
 
-function anthropicError(e: unknown): never {
-  if (e instanceof Anthropic.AuthenticationError) throw new AIError("anthropic", "Claude: chave recusada.", 401);
-  if (e instanceof Anthropic.PermissionDeniedError) throw new AIError("anthropic", `Claude: a chave não tem permissão para esse modelo${detail(e)}.`, 403);
-  if (e instanceof Anthropic.RateLimitError) throw new AIError("anthropic", "Claude: limite de uso atingido. Tente em alguns segundos.", 429);
-  if (e instanceof Anthropic.NotFoundError) throw new AIError("anthropic", "Claude: modelo ou endereço não encontrado.", 404);
-  if (e instanceof Anthropic.APIConnectionError) throw new AIError("anthropic", "Claude: não consegui conectar ao endereço da API.");
-  if (e instanceof Anthropic.APIError) throw new AIError("anthropic", `Claude respondeu com erro ${e.status ?? ""}${e.message ? `: ${e.message.slice(0, 200)}` : ""}.`, e.status);
+function anthropicError(e: unknown, who = "Claude"): never {
+  if (e instanceof Anthropic.AuthenticationError) throw new AIError("anthropic", `${who}: chave recusada.`, 401);
+  if (e instanceof Anthropic.PermissionDeniedError) throw new AIError("anthropic", `${who}: a chave não tem permissão para esse modelo${detail(e)}.`, 403);
+  if (e instanceof Anthropic.RateLimitError) throw new AIError("anthropic", `${who}: limite de uso atingido. Tente em alguns segundos.`, 429);
+  if (e instanceof Anthropic.NotFoundError) throw new AIError("anthropic", `${who}: modelo ou endereço não encontrado.`, 404);
+  if (e instanceof Anthropic.APIConnectionError) throw new AIError("anthropic", `${who}: não consegui conectar ao endereço da API.`);
+  if (e instanceof Anthropic.APIError) throw new AIError("anthropic", `${who} respondeu com erro ${e.status ?? ""}${e.message ? `: ${e.message.slice(0, 200)}` : ""}.`, e.status);
   throw e;
 }
 
@@ -132,12 +132,31 @@ export async function complete(c: ModelChoice, key: Cred, system: string, messag
   return out;
 }
 
+// Serviços intermediários também vendem modelos de outras marcas (GPT, Grok, GLM, Kimi...) na mesma chave.
+export const isClaude = (model: string) => /claude/i.test(model);
+
+// Chamada no formato da OpenAI (chat/completions), usada pela OpenAI e pelos serviços intermediários.
+function openaiChat(base: string, key: string, model: string, system: string, messages: Msg[], maxTokens: number): Promise<Response> {
+  return fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      max_completion_tokens: maxTokens,
+      messages: [{ role: "system", content: system }, ...messages],
+    }),
+  });
+}
+
 // Resposta aos poucos: chama onDelta a cada trecho de texto. Devolve "refusal" se a IA recusar.
 export async function stream(
   c: ModelChoice, cred: Cred, system: string, messages: Msg[],
   onDelta: (text: string) => void, maxTokens = 4000,
 ): Promise<"ok" | "refusal"> {
+  let viaProxy: Response | undefined;
   if (c.provider === "anthropic") {
+    let sent = false;
     try {
       const client = claudeClient(cred);
       // O reserva automático é um recurso beta da Anthropic; serviços intermediários podem não aceitar.
@@ -151,16 +170,27 @@ export async function stream(
         ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       });
       for await (const ev of s) {
-        if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") onDelta(ev.delta.text);
+        if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") { sent = true; onDelta(ev.delta.text); }
       }
       const final = await s.finalMessage();
       return final.stop_reason === "refusal" ? "refusal" : "ok";
-    } catch (e) { anthropicError(e); }
+    } catch (e) {
+      // Modelo de outra marca no serviço intermediário: se ele não aceitar o formato da Claude, tenta o da OpenAI.
+      const status = e instanceof Anthropic.APIError ? e.status ?? 0 : 0;
+      const other = cred.baseURL && !isClaude(c.model) && !sent && [400, 403, 404, 405, 422, 500, 501, 502, 503].includes(status);
+      if (other && !NO_BALANCE.test(e instanceof Error ? e.message : "")) {
+        const r = await openaiChat(`${cred.baseURL}/v1`, cred.key, c.model, system, messages, maxTokens).catch(() => null);
+        if (r?.ok && r.headers.get("content-type")?.includes("text/event-stream")) viaProxy = r;
+        else await r?.body?.cancel();
+      }
+      if (!viaProxy) anthropicError(e, isClaude(c.model) ? "Claude" : c.model);
+    }
   }
 
   const key = cred.key;
   let res: Response;
-  if (c.provider === "google") {
+  if (viaProxy) res = viaProxy;
+  else if (c.provider === "google") {
     res = await fetch(`${GOOGLE}/models/${encodeURIComponent(c.model)}:streamGenerateContent?alt=sse`, {
       method: "POST",
       headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
@@ -171,16 +201,7 @@ export async function stream(
       }),
     });
   } else {
-    res = await fetch(`${OPENAI}/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: c.model,
-        stream: true,
-        max_completion_tokens: maxTokens,
-        messages: [{ role: "system", content: system }, ...messages],
-      }),
-    });
+    res = await openaiChat(OPENAI, key, c.model, system, messages, maxTokens);
   }
   if (!res.ok || !res.body) await httpError(c.provider, res);
 
