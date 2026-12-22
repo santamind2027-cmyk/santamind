@@ -125,15 +125,15 @@ export function compare(all, rows, from, to, cover, revenue = []) {
     const open = value != null ? value - (pms || 0) : null;
     if (open > ROUNDING && pms != null) issues.push('aberto');
     // Voucher e crédito do hóspede explicam um pagamento acima do valor da reserva
-    if (open < -ROUNDING && -open === voucher - credits) { if (voucher) notes.push('O TOTVS tem o voucher além do valor da reserva'); }
+    if (open < -ROUNDING && -open === voucher - credits) { if (voucher) notes.push('O TOTVS tem o voucher além da diária'); }
     else if (open < -ROUNDING) issues.push('a_mais');
     const planned = known || owed ? sheet + owed + credits : null;
     const gap = value != null && planned != null ? planned - value : null;
-    if (Math.abs(gap) > ROUNDING && gap !== voucher) notes.push(`Na planilha, pago mais À PAGAR dá ${brl(planned)}: ${brl(Math.abs(gap))} a ${gap > 0 ? 'mais' : 'menos'} que o valor da reserva`);
-    if (g.valueByRoom) notes.push(`Valor da reserva achado pelo apartamento e datas: ${[...new Set(g.value.map((x) => baseOf(x.reservation)))].join(', ')}`);
+    if (Math.abs(gap) > ROUNDING && gap !== voucher) notes.push(`Na planilha, pago mais À PAGAR dá ${brl(planned)}: ${brl(Math.abs(gap))} a ${gap > 0 ? 'mais' : 'menos'} que a diária`);
+    if (g.valueByRoom) notes.push(`Diária achada pelo apartamento e datas: ${[...new Set(g.value.map((x) => baseOf(x.reservation)))].join(', ')}`);
     const status = [...new Set([...g.pms, ...g.value].map((x) => x.status).filter(oddStatus))];
     if (status.length) notes.push(`No TOTVS: ${status.join(', ')}`);
-    return { stays: [...dates], aptos: [...new Set(g.rooms.map((r) => r.apto))], names: [...new Set(g.rooms.map((r) => r.cliente))], code: [...g.codes].join(', '), value, open, sheet: known ? sheet : null, voucher, pms, diff, owed, payments: g.pms, issues, notes };
+    return { stays: [...dates], aptos: [...new Set(g.rooms.map((r) => r.apto))], names: [...new Set(g.rooms.map((r) => r.cliente))], code: [...g.codes].join(', '), value, nights: sum(g.value, (x) => Number(x.nights)), roomCount: g.value.length, open, sheet: known ? sheet : null, voucher, pms, diff, owed, payments: g.pms, issues, notes };
   });
   // 5) o que está no TOTVS no período e não está na planilha
   const rest = new Map();
@@ -145,7 +145,7 @@ export function compare(all, rows, from, to, cover, revenue = []) {
     const elsewhere = [...new Set(all.filter((r) => codesOf(r.recibo).includes(code)).map((r) => `${r.apto} (${stay(r.entrada, r.saida)})`))];
     const pms = paid.length ? amountOf(paid) : null, total = value.length ? sum(value, (x) => toCents(x[VALUE])) : null;
     const status = uniq((x) => x.status).filter(oddStatus);
-    out.push({ stays: uniq((x) => stay(x.date_in, x.date_out)), aptos: uniq((x) => x.uh), names: uniq((x) => x.account || x.guest), code, value: total, open: total != null ? total - (pms || 0) : null,
+    out.push({ stays: uniq((x) => stay(x.date_in, x.date_out)), aptos: uniq((x) => x.uh), names: uniq((x) => x.account || x.guest), code, value: total, nights: sum(value, (x) => Number(x.nights)), roomCount: value.length, open: total != null ? total - (pms || 0) : null,
       sheet: null, voucher: 0, pms, diff: null, owed: 0, payments: paid, issues: ['so_totvs'],
       notes: [...(elsewhere.length ? [`No rooming list está em: ${elsewhere.join(', ')}`] : []), ...(status.length ? [`No TOTVS: ${status.join(', ')}`] : [])] });
   }
@@ -167,22 +167,28 @@ const TEXT = {
   dif: (x) => `Pago não bate: TOTVS tem ${brl(Math.abs(x.diff))} a ${x.diff > 0 ? 'mais' : 'menos'} que a planilha`,
   falta: (x) => `Falta pagar ${brl(x.owed)} (planilha)`,
   aberto: (x) => `Falta pagar ${brl(x.open)} (TOTVS)`,
-  a_mais: (x) => `Pago ${brl(-x.open)} acima do valor da reserva`,
+  a_mais: (x) => `Pago ${brl(-x.open)} acima da diária`,
 };
 const situation = (x) => {
   if (!x.issues.length) return '<b class="pok">Tudo certo</b>';
   return x.issues.map((i) => `<b class="pwarn">${TEXT[i] ? TEXT[i](x) : LABEL[i]}</b>`).join('');
 };
 const money = (v) => (v == null ? '—' : brl(v));
+// A coluna mostra o total da estadia, que é o que se compara com o pago; embaixo, quanto dá por noite.
+const perNight = (x) => {
+  if (!x.value || !x.nights) return '';
+  const each = brl(Math.round(x.value / x.nights));
+  return x.roomCount > 1 ? `<small>${x.roomCount} quartos, ${each} por noite cada</small>` : `<small>${x.nights} ${x.nights > 1 ? 'noites' : 'noite'} de ${each}</small>`;
+};
 
 function draw() {
   $('pcards').innerHTML = VIEWS.map(([k, label, note, test]) =>
     `<button type="button" class="cstat${view === k ? ' on' : ''}" data-k="${k}" aria-pressed="${view === k}"><span>${label}</span><b>${list.filter(test).length}</b><small>${note}</small></button>`).join('');
   const shown = list.filter(VIEWS.find(([k]) => k === view)[3]);
   $('pout').innerHTML = shown.length
-    ? `<div class="ctable-wrap"><table class="ctable"><thead><tr><th>Apto</th><th>Cliente</th><th>Período</th><th class="pnum">Valor da reserva</th><th class="pnum">Pago no TOTVS</th><th class="pnum">Rooming list</th><th>Lançamentos no TOTVS</th><th>Situação</th></tr></thead><tbody>${shown.map((x) =>
+    ? `<div class="ctable-wrap"><table class="ctable"><thead><tr><th>Apto</th><th>Cliente</th><th>Período</th><th class="pnum">Diária</th><th class="pnum">Valor pago TOTVS</th><th class="pnum">Valor rooming list</th><th>Lançamentos no TOTVS</th><th>Situação</th></tr></thead><tbody>${shown.map((x) =>
       `<tr><td><b>${esc(x.aptos.join(', '))}</b></td><td>${esc(x.names.join(', '))}<small>${esc(x.code || 'sem recibo')}</small></td><td>${x.stays.map(esc).join('<br>')}</td>
-        <td class="pnum">${money(x.value)}</td><td class="pnum">${money(x.pms)}</td>
+        <td class="pnum">${money(x.value)}${perNight(x)}</td><td class="pnum">${money(x.pms)}</td>
         <td class="pnum">${money(x.sheet)}${x.voucher ? `<small>com voucher de ${brl(x.voucher)}</small>` : ''}${x.owed ? `<small>à pagar ${brl(x.owed)}</small>` : ''}</td>
         <td>${x.payments.filter((p) => Number(p.amount)).map((p) => `<div>${esc(p.payment_type || 'Sem tipo')}: ${brl(Math.round(Number(p.amount) * 100))}${p.paid_on ? ` em ${br(p.paid_on)}` : ''}</div>`).join('') || '—'}</td>
         <td class="psit">${situation(x)}${x.notes.map((n) => `<small>${esc(n)}</small>`).join('')}</td></tr>`).join('')}</tbody></table></div>`
@@ -207,7 +213,7 @@ async function run() {
     list = compare(r.reservas, rows, from, to, cover, revenue.rows); view = 'todas';
     const when = new Date(sync.synced_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const warn = [
-      !revenue.sync && 'O valor da reserva ainda não chegou: atualize o script no PMS e clique em Atualizar agora.',
+      !revenue.sync && 'A diária ainda não chegou: atualize o script no PMS e clique em Atualizar agora.',
       Date.now() - new Date(sync.synced_at) > STALE_MS && 'Para atualizar o TOTVS, abra o PMS e entre com seu login.',
       (from < cover.start || last > cover.end) && `O TOTVS só trouxe chegadas de ${br(cover.start)} a ${br(cover.end)}. O resto do período não dá para conferir.`,
       r.faltando.length && `Não encontrei o rooming list de ${r.faltando.join(' nem de ')}.`,
