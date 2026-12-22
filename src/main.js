@@ -7,6 +7,7 @@ import { initSettings, openSettings } from './settings.js';
 import { openDrive } from './drive.js';
 import { openMail } from './mail.js';
 import { openInsta } from './insta.js';
+import { openContrato } from './contrato.js';
 import { openConsulta } from './consulta.js';
 
 const $ = (id) => document.getElementById(id);
@@ -94,7 +95,7 @@ function render() {
   const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
   const direct = $('chat').classList.contains('direct');
   $('chead').innerHTML = `${st.sel === 'hub' ? (PRO ? ico('hub', 42) : hubAv) : avatar(cur, direct ? 64 : 42)}<div class="cwho">${direct ? '<span class="kicker">Conversa direta</span>' : ''}<h3>${esc(cur.name)}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${esc(cur.role)}</small></div>
-    <div class="cacts">${st.isAdmin && !DEMO ? `<button type="button" class="btn mini" id="agEditBtn" aria-expanded="${!$('agEdit').hidden}">Nome e função</button>` : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
+    <div class="cacts">${st.sel === 'grupos' && !DEMO ? '<a class="btn mini pri" href="#contratos" id="toContrato">Criar contrato</a>' : ''}${st.isAdmin && !DEMO ? `<button type="button" class="btn mini" id="agEditBtn" aria-expanded="${!$('agEdit').hidden}">Nome e função</button>` : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
   $('tabs').innerHTML = [HUB, ...AG].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${esc(a.name)}</button>`).join('');
   $('sugs').innerHTML = cur.sugs.map((t) => `<button type="button">${esc(t)}</button>`).join('');
   $('q').placeholder = `Escreva para ${cur.name}…`;
@@ -261,13 +262,14 @@ function route() {
   const mail = h === 'email' && !DEMO;
   const cons = h === 'consulta' && !DEMO;
   const insta = h === 'instagram' && !DEMO;
-  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || insta);
+  const contr = h === 'contratos' && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || insta || contr);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive || mail || cons || insta; $('instaView').hidden = !insta; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || insta); $('goInsta').hidden = DEMO || insta; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons;
+  $('officeView').hidden = settings || drive || mail || cons || insta || contr; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || insta || contr); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons;
   if (PRO) {
-    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : insta ? 'goInsta' : 'goOffice';
-    ['goOffice', 'goConsulta', 'goMail', 'goInsta', 'goDrive', 'goSettings'].forEach((k) => {
+    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : insta ? 'goInsta' : contr ? 'goContrato' : 'goOffice';
+    ['goOffice', 'goConsulta', 'goMail', 'goInsta', 'goContrato', 'goDrive', 'goSettings'].forEach((k) => {
       const el = $(k);
       el.hidden = k === 'goSettings' ? !st.isAdmin : k !== 'goOffice' && DEMO;
       el.classList.toggle('on', k === on);
@@ -279,7 +281,8 @@ function route() {
   if (mail) openMail();
   if (cons) openConsulta();
   if (insta) openInsta();
-  if (!inApp || settings || drive || mail || cons || insta) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (contr) openContrato(st.isAdmin);
+  if (!inApp || settings || drive || mail || cons || insta || contr) { $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
@@ -302,7 +305,7 @@ async function enterApp(user) {
     checkMail();
   }
   AG.forEach((a) => place(a, false));
-  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#instagram')) location.hash = 'escritorio';
+  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#instagram' || location.hash === '#contratos')) location.hash = 'escritorio';
   route();
   select(st.sel);
 }

@@ -155,3 +155,25 @@ export async function saveAgent(id, patch) {
 
 // Consulta rápida do rooming list (sem IA).
 export const roomingCall = (payload) => driveCall('rooming', payload);
+
+// Contratos de grupo e dados do hotel para o papel timbrado.
+export async function loadHotel() {
+  const { data, error } = await sb.from('hotel_profile').select('data').eq('id', 1).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.data || {};
+}
+export async function saveHotel(d) {
+  const { data, error } = await sb.from('hotel_profile').upsert({ id: 1, data: d, updated_at: new Date().toISOString() }).select('id');
+  if (error || !data?.length) throw new Error('Só administradores alteram os dados do hotel.');
+}
+export async function listContracts() {
+  const { data, error } = await sb.from('contracts').select('id, client, checkin, total, data, created_at').order('created_at', { ascending: false }).limit(50);
+  if (error) throw new Error(error.message);
+  return data;
+}
+export async function saveContract(id, row) {
+  const q = id ? sb.from('contracts').update({ ...row, updated_at: new Date().toISOString() }).eq('id', id) : sb.from('contracts').insert(row);
+  const { data, error } = await q.select('id').single();
+  if (error) throw new Error(error.message);
+  return data;
+}
