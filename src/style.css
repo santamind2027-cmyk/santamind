@@ -281,3 +281,70 @@ body.modal{overflow:hidden}
 .mreply{margin:0 0 16px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .mreply textarea{width:100%;font:inherit;background:var(--ink,#00142F);color:var(--white);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
 .mreply .help{margin:0 0 8px;overflow-wrap:anywhere}
+
+/* ================= Layout profissional (html.pro) ================= */
+.kpis,.hpro,.ag .role,#layoutBtn{display:none}
+html.pro #layoutBtn{display:inline-flex}
+.pro #scene,.pro .hart,.pro .agents-strip,.pro #demoActs{display:none!important}
+.pro .card,.pro .spanel{border-radius:10px}
+.pro .btn{border-radius:8px}
+
+/* menu lateral */
+@media(min-width:901px){
+  .pro #app header{position:fixed;inset:0 auto 0 0;width:236px;flex-direction:column;align-items:stretch;gap:0;padding:20px 14px;border-bottom:0;border-right:1px solid var(--line);background:var(--navy);z-index:30;overflow-y:auto}
+  .pro #app header>img{height:auto;width:100%;max-width:190px;margin:0 6px 24px}
+  .pro .hstat{flex-direction:column;align-items:stretch;flex-wrap:nowrap;margin:0;gap:2px;flex:1}
+  .pro .hstat .btn.lnk{justify-content:flex-start;text-align:left}
+  .pro #me{order:20;margin-top:auto;padding:12px 10px 6px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+  .pro #layoutBtn{order:21}
+  .pro #logout{order:22;margin-top:6px}
+  .pro #app{padding-left:236px}
+}
+.pro .hstat .pill{display:none}
+.pro .hstat .btn.lnk{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--muted);font-weight:600}
+.pro .hstat .btn.lnk[hidden]{display:none}
+.pro .hstat .btn.lnk:hover{background:var(--navy2);color:var(--white)}
+.pro .hstat .btn.lnk.on{background:var(--navy3);color:var(--white);box-shadow:inset 3px 0 0 var(--lime)}
+.pro .hstat .btn.lnk.hasnew{color:var(--orange)}
+.pro .hstat a.btn.lnk::before{content:"";width:18px;height:18px;flex:none;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.pro #goOffice{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3' y='3' width='7' height='7' rx='1.5'/%3E%3Crect x='14' y='3' width='7' height='7' rx='1.5'/%3E%3Crect x='3' y='14' width='7' height='7' rx='1.5'/%3E%3Crect x='14' y='14' width='7' height='7' rx='1.5'/%3E%3C/svg%3E")}
+.pro #goConsulta{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3.5' y='5' width='17' height='15' rx='2'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E")}
+.pro #goMail{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M3 7l9 6 9-6'/%3E%3C/svg%3E")}
+.pro #goInsta{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3.5' y='3.5' width='17' height='17' rx='5'/%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Ccircle cx='17.2' cy='6.8' r='.6' fill='black'/%3E%3C/svg%3E")}
+.pro #goDrive{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E")}
+.pro #goSettings{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0'/%3E%3Ccircle cx='16' cy='6' r='2'/%3E%3Ccircle cx='10' cy='12' r='2'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3C/svg%3E")}
+.pro #goOffice[hidden]{display:flex!important}
+
+/* painel de agentes */
+.pro .office{padding:0;overflow:visible}
+.pro .otop{padding:20px 20px 4px}
+.pro .otop h2{font-size:24px}
+.pro .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 20px 4px}
+.pro .kpi{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--navy);color:var(--white);text-decoration:none}
+.pro a.kpi:hover{border-color:var(--lime)}
+.pro .kpi span{font-size:13px;color:var(--muted);font-weight:600}
+.pro .kpi b{font:700 28px/1.2 "Space Grotesk",Inter,sans-serif}
+.pro .kpi small{font-size:12.5px;color:var(--muted)}
+.pro .roster{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;padding:16px 20px 20px}
+.pro .ag{align-items:flex-start;gap:12px;padding:14px;border-radius:10px;min-height:0;position:relative}
+.pro .ag>span:last-child{display:flex;flex-direction:column;gap:2px}
+.pro .ag b{font-size:15px}
+.pro .ag .role{display:block;color:var(--muted);font-weight:400;font-size:13px;line-height:1.35}
+.pro .ag small[class^="st-"]{margin-top:6px;align-self:flex-start;padding:2px 8px;border-radius:999px;background:var(--navy2);font-size:12px}
+.pro .ag .st-play{color:var(--muted)}
+.pro .av.ico{border-radius:10px;background:rgba(190,225,35,.12);color:var(--lime);display:grid;place-items:center;flex:none}
+.pro .ag .mbadge{top:12px;right:12px;left:auto}
+.pro .feed{padding:16px 20px 20px}
+.pro .feed li{border:1px solid var(--line)}
+.pro .chead .av.ico{border-radius:10px}
+.pro .tag{background:rgba(240,132,22,.15);color:var(--orange)}
+
+/* página de entrada */
+.pro .hpro{display:block;background:var(--navy2);border:1px solid var(--line);border-radius:10px;padding:28px}
+.pro .hpro h2{font-size:22px;margin-bottom:16px}
+.pro .hpro ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.pro .hpro li{display:grid;gap:2px;padding-left:16px;border-left:3px solid var(--lime)}
+.pro .hpro li span{color:var(--muted);font-size:14px}
+@media(max-width:900px){.pro .hpro{order:2}}
+@media(max-width:1200px){.pro .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pro .st-play{color:var(--muted)}

@@ -13,6 +13,21 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const DEMO = !api.configured;
+// Layout profissional (sem personagens). Prévia: ?layout=pro liga, ?layout=classico volta.
+const qLayout = new URLSearchParams(location.search).get('layout');
+if (qLayout) localStorage.setItem('sm-layout', qLayout === 'pro' ? 'pro' : 'classico');
+const PRO = localStorage.getItem('sm-layout') === 'pro';
+document.documentElement.classList.toggle('pro', PRO);
+const ICON = {
+  hub: '<path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"/>',
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  social: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  grupos: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14c2.4.2 4 1.7 4.5 4.5"/>',
+  dayuse: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  reservas: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3"/>',
+  docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+};
+const ico = (id, size) => `<span class="av ico" style="width:${size}px;height:${size}px"><svg viewBox="0 0 24 24" width="${Math.round(size * .55)}" height="${Math.round(size * .55)}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ICON.hub}</svg></span>`;
 const STALE_MS = 3 * 60 * 1000; // "trabalhando" sem atualização há 3 min volta a ser "jogando"
 
 const st = { sel: 'hub', chats: {}, loaded: {}, agents: {}, sending: false, user: null };
@@ -21,12 +36,14 @@ AG.forEach((a, i) => { st.agents[a.id] = { state: DEMO && i % 2 ? 'work' : 'play
 /* ---------- personagens no escritório ---------- */
 const pos = (a) => (st.agents[a.id].state === 'work' ? a.desk : [a.play.x, a.play.y]);
 function place(a, anim) {
+  if (PRO) return;
   const g = $('p-' + a.id), [x, y] = pos(a);
   if (anim) { g.setAttribute('class', 'who walking'); clearTimeout(g._t); g._t = setTimeout(() => finish(a), 1800); }
   else finish(a);
   g.style.transform = `translate(${x}px,${y}px)`;
 }
 function finish(a) {
+  if (PRO) return;
   const g = $('p-' + a.id), s = st.agents[a.id], c = ['who'];
   if (s.state === 'work') c.push('at-desk'); else { c.push('at-' + a.play.at); if (a.play.at !== 'pong') c.push('back'); }
   if (s.talk) c.push('talk');
@@ -48,20 +65,27 @@ function setState(id, state, task = '') {
 
 /* ---------- interface ---------- */
 function avatar(a, size) {
+  if (PRO) return ico(a.id, size);
   return `<span class="av" style="background:${a.shirt};width:${size}px;height:${size}px"><svg viewBox="-30 -34 60 60" width="${size}" height="${size}"><path d="M-26 30 Q-26 14 -10 12 L10 12 Q26 14 26 30Z" fill="${a.shirt}" stroke="#00142F" stroke-opacity=".25"/><rect x="-5" y="8" width="10" height="8" fill="${a.skin}"/>${head(a, false)}</svg></span>`;
 }
 const hubAv = `<span class="av" style="background:#00142F;border:2px solid #BEE123;width:42px;height:42px"><svg viewBox="0 0 40 40" width="28" height="28"><path d="M8 26a14 14 0 1 1 22-14" stroke="#BEE123" stroke-width="2.5" fill="none"/><circle cx="30" cy="12" r="3" fill="none" stroke="#BEE123" stroke-width="2"/><circle cx="8" cy="26" r="3" fill="none" stroke="#F08416" stroke-width="2"/><path d="M20 10l6 7h-3v9h-6v-9h-3z" fill="#fff"/></svg></span>`;
-const stText = (s) => (s === 'work' ? 'Trabalhando' : 'Jogando');
+const stText = (s) => (PRO ? (s === 'work' ? 'Em atividade' : 'Disponível') : (s === 'work' ? 'Trabalhando' : 'Jogando'));
 const agentName = (id) => (id === 'hub' ? HUB.name : AG.find((a) => a.id === id)?.name || id);
 
 function render() {
   const w = AG.filter((a) => st.agents[a.id].state === 'work');
   $('nWork').textContent = `${w.length} trabalhando`;
   $('nPlay').textContent = `${AG.length - w.length} em pausa`;
+  if (PRO) $('kpis').innerHTML = [
+    ['Em atividade', w.length, 'agentes trabalhando agora'],
+    ['Disponíveis', AG.length - w.length, 'agentes livres'],
+    ['E-mails não lidos', DEMO ? '—' : (st.unseen ?? '—'), 'na sua caixa de entrada', 'email'],
+    ['Agentes de IA', AG.length, 'na equipe'],
+  ].map(([t, n, d, go]) => `<${go ? 'a href="#' + go + '"' : 'div'} class="kpi"><span>${t}</span><b>${n}</b><small>${d}</small></${go ? 'a' : 'div'}>`).join('');
   $('roster').innerHTML = AG.map((a) => {
     const s = st.agents[a.id].state;
     const badge = a.id === 'email' && st.unseen ? `<span class="mbadge" title="${st.unseen} e-mail(s) não lido(s)">✉ ${st.unseen > 99 ? '99+' : st.unseen}</span>` : '';
-    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Conversar direto com ${esc(a.name)}">${avatar(a, 34)}${badge}<span><b>${esc(a.name)}</b><small class="st-${s}">● ${stText(s)}</small></span></button>`;
+    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Conversar direto com ${esc(a.name)}">${avatar(a, 34)}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
   }).join('');
   $('feed').innerHTML = w.length
     ? w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`).join('')
@@ -69,7 +93,7 @@ function render() {
   const cur = st.sel === 'hub' ? HUB : AG.find((a) => a.id === st.sel);
   const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
   const direct = $('chat').classList.contains('direct');
-  $('chead').innerHTML = `${st.sel === 'hub' ? hubAv : avatar(cur, direct ? 64 : 42)}<div class="cwho">${direct ? '<span class="kicker">Conversa direta</span>' : ''}<h3>${esc(cur.name)}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${esc(cur.role)}</small></div>
+  $('chead').innerHTML = `${st.sel === 'hub' ? (PRO ? ico('hub', 42) : hubAv) : avatar(cur, direct ? 64 : 42)}<div class="cwho">${direct ? '<span class="kicker">Conversa direta</span>' : ''}<h3>${esc(cur.name)}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${esc(cur.role)}</small></div>
     <div class="cacts">${st.isAdmin && !DEMO ? `<button type="button" class="btn mini" id="agEditBtn" aria-expanded="${!$('agEdit').hidden}">Nome e função</button>` : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
   $('tabs').innerHTML = [HUB, ...AG].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${esc(a.name)}</button>`).join('');
   $('sugs').innerHTML = cur.sugs.map((t) => `<button type="button">${esc(t)}</button>`).join('');
@@ -241,6 +265,15 @@ function route() {
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
   $('officeView').hidden = settings || drive || mail || cons || insta; $('instaView').hidden = !insta; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
   $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || insta); $('goInsta').hidden = DEMO || insta; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons;
+  if (PRO) {
+    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : insta ? 'goInsta' : 'goOffice';
+    ['goOffice', 'goConsulta', 'goMail', 'goInsta', 'goDrive', 'goSettings'].forEach((k) => {
+      const el = $(k);
+      el.hidden = k === 'goSettings' ? !st.isAdmin : k !== 'goOffice' && DEMO;
+      el.classList.toggle('on', k === on);
+      if (k === on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+    });
+  }
   if (settings) openSettings();
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
@@ -332,8 +365,19 @@ setInterval(tick, 10000);
 
 /* ---------- início ---------- */
 (async () => {
-  scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', openDirect);
-  homeArt(); tick();
+  if (PRO) {
+    $('goOffice').textContent = 'Agentes';
+    document.querySelector('.otop h2').textContent = 'Agentes';
+    document.querySelector('.otop p').textContent = 'A equipe de agentes de IA do hotel. Clique em um agente para conversar.';
+    document.querySelector('.hero h1').textContent = 'Central de inteligência do Hotel Santa Bárbara.';
+    document.querySelector('.hero .lead').textContent = 'Agentes de IA, consulta do rooming list, e-mail, Instagram e Drive em um só painel. A IA sugere, a equipe revisa e decide.';
+  } else {
+    scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', openDirect);
+    homeArt();
+  }
+  $('layoutBtn').textContent = PRO ? 'Layout clássico' : 'Layout profissional';
+  $('layoutBtn').addEventListener('click', () => { localStorage.setItem('sm-layout', PRO ? 'classico' : 'pro'); location.search = ''; });
+  tick();
   if (DEMO) {
     $('demoActs').hidden = false;
     $('lhint').textContent = 'Modo demonstração: o Supabase ainda não foi configurado. Qualquer email entra.';
