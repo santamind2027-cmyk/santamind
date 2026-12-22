@@ -10,6 +10,7 @@ import { openInsta } from './insta.js';
 import { openContrato } from './contrato.js';
 import { openConsulta } from './consulta.js';
 import { openConferencia } from './conferencia.js';
+import { GESTAO, openGestao } from './gestao.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +28,7 @@ const ICON = {
   grupos: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14c2.4.2 4 1.7 4.5 4.5"/>',
   dayuse: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
   reservas: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3"/>',
+  gestao: '<path d="M4 7h11M19 7h1M4 17h1M9 17h11"/><circle cx="17" cy="7" r="2"/><circle cx="7" cy="17" r="2"/>',
   docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
 };
 const ico = (id, size) => `<span class="av ico" style="width:${size}px;height:${size}px"><svg viewBox="0 0 24 24" width="${Math.round(size * .55)}" height="${Math.round(size * .55)}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ICON.hub}</svg></span>`;
@@ -157,6 +159,7 @@ const FUNCS = {
   grupos: [['contratos', 'Criar contrato de grupo', 'Preencher os dados do grupo e gerar o contrato no papel timbrado.'], ['gestao-contratos', 'Gerenciar contratos', 'Buscar, editar, reimprimir, duplicar e cancelar contratos.']],
   dayuse: [['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   reservas: [['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
+  gestao: Object.entries(GESTAO).map(([hash, g]) => [hash, g.title, g.menu]),
   docs: [['consulta', 'Consulta rápida', 'Buscar no rooming list por dia, nome, apto ou grupo.'], ['drive', 'Google Drive', 'Navegar e buscar os arquivos do hotel.']],
 };
 function openMenu(id) {
@@ -294,13 +297,14 @@ function route() {
   const insta = h === 'instagram' && !DEMO;
   const contr = (h === 'contratos' || h === 'gestao-contratos') && !DEMO;
   const conf = h === 'pagamentos' && !DEMO && st.isAdmin;
-  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || insta || contr || conf);
+  const gest = h in GESTAO && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || insta || contr || conf || gest);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive || mail || cons || insta || contr || conf; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || insta || contr || conf); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons;
+  $('officeView').hidden = settings || drive || mail || cons || insta || contr || conf || gest; $('gestaoView').hidden = !gest; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || insta || contr || conf || gest); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons; $('goGestao').hidden = DEMO || gest;
   if (PRO) {
-    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : 'goOffice';
-    ['goOffice', 'goConsulta', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goDrive', 'goSettings'].forEach((k) => {
+    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : gest ? 'goGestao' : 'goOffice';
+    ['goOffice', 'goConsulta', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goGestao', 'goDrive', 'goSettings'].forEach((k) => {
       const el = $(k);
       el.hidden = k === 'goSettings' || k === 'goConf' ? !st.isAdmin || DEMO : k !== 'goOffice' && DEMO;
       el.classList.toggle('on', k === on);
@@ -314,7 +318,8 @@ function route() {
   if (insta) openInsta();
   if (contr) openContrato(st.isAdmin, h === 'gestao-contratos' ? 'list' : 'form');
   if (conf) openConferencia();
-  if (!inApp || settings || drive || mail || cons || insta || contr || conf) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (gest) openGestao(h);
+  if (!inApp || settings || drive || mail || cons || insta || contr || conf || gest) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
@@ -338,7 +343,7 @@ async function enterApp(user) {
     checkMail();
   }
   AG.forEach((a) => place(a, false));
-  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#instagram' || location.hash === '#contratos' || location.hash === '#gestao-contratos' || (location.hash === '#pagamentos' && st.isAdmin))) location.hash = 'escritorio';
+  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#instagram' || location.hash === '#contratos' || location.hash === '#gestao-contratos' || location.hash.slice(1) in GESTAO || (location.hash === '#pagamentos' && st.isAdmin))) location.hash = 'escritorio';
   route();
   select(st.sel);
 }

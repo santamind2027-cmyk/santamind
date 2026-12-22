@@ -2,6 +2,7 @@
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
+import { type Card, cardFor, cardsText, isRebooked, isRefund, monthsFrom, parseCards, parseTable } from "./gestao.ts";
 import { answerRooming, datedRooms, parseRooming, queryRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
@@ -329,9 +330,86 @@ export async function roomingPeriod(admin: SupabaseClient, from: string, to: str
   for (const x of read.flatMap((r) => r.rooms)) {
     const k = [x.apto, x.recibo || x.cliente.toLowerCase(), x.entrada, x.saida].join("|"), old = seen.get(k);
     if (!old) seen.set(k, x);
-    else { old.pago ||= x.pago; old.apagar ||= x.apagar; old.voucher ||= x.voucher; }
+    else { old.pago ||= x.pago; old.apagar ||= x.apagar; old.voucher ||= x.voucher; old.obs ||= x.obs; }
   }
   return { arquivos: read.filter((x) => x.file).map((x) => x.file), faltando: read.filter((x) => !x.file).map((x) => x.label), reservas: [...seen.values()] };
+}
+
+/* ---------- agente de Gerenciamento: cartas de crédito, remarcações e estornos (sem IA) ---------- */
+export type GestaoKind = "cartas" | "remarcacoes" | "estornos";
+const SHEET: Record<GestaoKind, { find: string; re: RegExp }> = {
+  cartas: { find: "carta", re: /cartas?\b.*credito/ },
+  remarcacoes: { find: "remarca", re: /remarca/ },
+  estornos: { find: "estorno", re: /estorno/ },
+};
+
+// Planilha com esse assunto no nome, solta na pasta do hub (ou no Drive todo, se nenhuma pasta foi escolhida).
+async function subjectSheet(token: string, root: string | undefined, kind: GestaoKind): Promise<DriveFile | null> {
+  const scope = ["trashed = false", `name contains '${SHEET[kind].find}'`];
+  if (root) scope.push(`'${q(root)}' in parents`);
+  const res = await api(token, "/files", { q: scope.join(" and "), fields: FIELDS, orderBy: "modifiedTime desc", pageSize: "50", includeItemsFromAllDrives: "true", corpora: "allDrives" });
+  const files: DriveFile[] = (await res.json()).files ?? [];
+  return files.find((f) => (f.mimeType === GSHEET || XLSX_MIME.test(f.mimeType)) && SHEET[kind].re.test(strip(f.name.toLowerCase()))) ?? null;
+}
+
+const hubFolder = async (admin: SupabaseClient) => {
+  const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
+  return (g?.value ?? {}) as { folder_id?: string; folder_name?: string };
+};
+const todayIso = () => { const t = todaySP(); return `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`; };
+const fileRef = (f: DriveFile) => ({ nome: f.name, link: f.webViewLink ?? null, alterado: f.modifiedTime ?? null });
+
+async function readCards(token: string, folder: { folder_id?: string; folder_name?: string }): Promise<{ file: DriveFile; cards: Card[] }> {
+  const file = await subjectSheet(token, folder.folder_id, "cartas");
+  if (!file) throw new DriveError(`Não encontrei a planilha de cartas de crédito ${folder.folder_id ? `na pasta "${folder.folder_name ?? "do hub"}"` : "no Drive"}. O nome dela precisa ter "Cartas de crédito".`);
+  const wb = await workbook(token, file);
+  const cards = wb ? parseCards(wb, todayIso()) : null;
+  if (!cards) throw new DriveError(`A planilha "${file.name}" não tem as colunas esperadas (nome do hóspede, número da carta e data de emissão).`);
+  return { file, cards };
+}
+
+export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind, y: number, m: number, months: number) {
+  const token = await driveToken(admin);
+  const folder = await hubFolder(admin);
+  if (kind === "cartas") {
+    const { file, cards } = await readCards(token, folder);
+    return { arquivo: fileRef(file), cartas: cards };
+  }
+  // Se existir uma planilha própria do assunto, ela aparece junto com o que está marcado no rooming list.
+  const file = await subjectSheet(token, folder.folder_id, kind);
+  const wb = file ? await workbook(token, file) : null;
+  const { from, to } = monthsFrom(y, m, months);
+  const rooming = await roomingPeriod(admin, from, to);
+  const test = kind === "remarcacoes" ? isRebooked : isRefund;
+  // Sem a planilha de cartas, os estornos aparecem do mesmo jeito, só sem o cruzamento.
+  const cards = kind === "estornos" ? await readCards(token, folder).then((r) => r.cards).catch(() => [] as Card[]) : [];
+  return {
+    planilha: file && wb ? { arquivo: fileRef(file), tabelas: parseTable(wb) } : null,
+    arquivos: rooming.arquivos, faltando: rooming.faltando,
+    reservas: rooming.reservas.filter(test).map((x) => ({ ...x, carta: cardFor(x, cards)?.numero ?? null })).sort((a, b) => a.entrada.localeCompare(b.entrada) || a.apto.localeCompare(b.apto, "pt-BR", { numeric: true })),
+  };
+}
+
+// Contexto da conversa com o agente de Gerenciamento. As cartas vão sempre; o rooming list só quando a pergunta pede.
+export async function gestaoContext(admin: SupabaseClient, message: string): Promise<string> {
+  const token = await driveToken(admin);
+  const { file, cards } = await readCards(token, await hubFolder(admin));
+  let out = `--- Cartas de crédito (planilha "${file.name}"; ${file.webViewLink ?? ""})\n${cardsText(cards, keywords(message))}`;
+  const t = strip(message.toLowerCase());
+  const wants = [/remarca/.test(t) && "remarcacoes", /estorn|devol|reembols/.test(t) && "estornos"].filter(Boolean) as GestaoKind[];
+  if (wants.length) {
+    const today = todaySP(), asked = monthsIn(message, datesIn(message, today))[0];
+    const m = asked ? MONTHS.indexOf(asked.name) + 1 : today.m, y = asked ? asked.y ?? yearFor(m, today) : today.y;
+    const { from, to } = monthsFrom(y, m, asked ? 1 : 3);
+    const rooming = await roomingPeriod(admin, from, to);
+    for (const kind of wants) {
+      const list = rooming.reservas.filter(kind === "remarcacoes" ? isRebooked : isRefund);
+      out += `\n\n--- ${kind === "remarcacoes" ? "Reservas marcadas como remarcação" : "Possíveis estornos (anotação de estorno ou A PAGAR negativo, que é crédito do hóspede)"} no rooming list, ${from} a ${to}: ${list.length}\n` +
+        list.slice(0, 50).map((x) => `- ${[`Apto ${x.apto}`, x.cliente, `${x.entrada} a ${x.saida}`, x.recibo && `recibo ${x.recibo}`, x.pago && `pago ${x.pago}`, x.apagar && `a pagar ${x.apagar}`, kind === "estornos" && cardFor(x, cards) && `já tem a carta de crédito ${cardFor(x, cards)!.numero}`, x.obs].filter(Boolean).join(" | ")}`).join("\n");
+      if (rooming.faltando.length) out += `\nSem arquivo no Drive: ${rooming.faltando.join(", ")}.`;
+    }
+  }
+  return out.slice(0, MAX_FILE_CHARS * 2);
 }
 
 /* ---------- navegação direta (aba Drive do hub, sem IA) ---------- */

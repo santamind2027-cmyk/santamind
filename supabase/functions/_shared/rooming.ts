@@ -161,7 +161,7 @@ export function datedRooms(rooms: Room[], month: number, year: number) {
     // "30-02" numa aba do começo do mês (ex.: "01 A 03") entrou no fim do mês anterior; nas outras, sai no mês seguinte.
     const wraps = x.fim < x.ini, before = wraps && (parseInt(x.tab, 10) || 31) <= 15;
     return {
-      apto: x.apto, tipo: x.tipo, cliente: x.cliente, recibo: x.recibo, pago: x.pago, apagar: x.apagar, voucher: x.voucher,
+      apto: x.apto, tipo: x.tipo, cliente: x.cliente, recibo: x.recibo, pago: x.pago, apagar: x.apagar, voucher: x.voucher, obs: x.obs.join(" / "),
       entrada: isoDate(year, before ? month - 1 : month, x.ini), saida: isoDate(year, wraps && !before ? month + 1 : month, x.fim),
     };
   });

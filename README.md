@@ -62,6 +62,16 @@ Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as info
 Segredos ficam no Supabase Vault e só as funções do servidor conseguem ler.
 O agente Email e o agente Docs ainda não usam esses acessos para ler emails e arquivos: essa é a próxima etapa.
 
+## Gerenciamento: cartas de crédito, remarcações e estornos
+
+O agente **Gerenciamento** (`src/gestao.js`, `supabase/functions/_shared/gestao.ts`) só lê as planilhas, sem IA nas telas:
+
+- **Cartas de crédito:** planilha com "Cartas de crédito" no nome, solta na pasta do hub. O vencimento é a emissão mais a validade.
+- **Remarcações:** reservas com "remarcação" na observação do rooming list.
+- **Estornos:** reservas com A PAGAR negativo ou "estorno" na observação do rooming list.
+
+Se a pasta do hub tiver uma planilha com "Estorno" ou "Remarcação" no nome, ela aparece na tela correspondente.
+
 ## Conferência de pagamentos (administradores)
 
 No agente **Reservas**, o botão **Conferir pagamentos** compara, por período (chegada e saída), o valor da reserva e o valor pago no TOTVS PMS com o rooming list do Drive (`src/conferencia.js`, sem IA).

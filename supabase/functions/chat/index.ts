@@ -3,9 +3,9 @@
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AIError, type Cred, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
-import { driveContext, DriveError } from "../_shared/drive.ts";
+import { driveContext, DriveError, gestaoContext } from "../_shared/drive.ts";
 
-const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs"] as const;
+const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs", "gestao"] as const;
 const HISTORY_LIMIT = 12; // mensagens anteriores enviadas à IA (menos histórico = menos custo)
 
 const cors = {
@@ -47,6 +47,7 @@ const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[
 // Na central, escolhe o agente por palavras-chave, sem gastar uma chamada de IA.
 // Sem palavra clara, a própria Santa Mind responde.
 const ROUTES: [string, RegExp][] = [
+  ["gestao", /estorn|remarca|cartas? de cr[eé]dito/],
   ["dayuse", /day ?use|diária de dia|piscina|vagas? (de )?hoje/],
   ["grupos", /grupo|evento|casamento|retiro|excurs|or[cç]amento|confraterniza|rooming/],
   ["reservas", /reserva|check-?in|check-?out|pms|pagamento|extrato|pix|boleto|tarif/],
@@ -87,7 +88,7 @@ function systemFor(agentId: string, agents: Agent[]): string {
     who = `Seu nome é ${name}. Você é o agente de ${a?.role ?? agentId} da Santa Mind. Apresente-se pelo seu nome quando fizer sentido.`;
   }
   const extra = a?.instructions?.trim() ? `\n\nSua função e instruções (definidas pela equipe):\n${a.instructions.trim()}` : "";
-  return `${BASE}\n\n${agentId === "docs" ? "" : NO_DATA + "\n\n"}${who}${extra}`;
+  return `${BASE}\n\n${agentId === "docs" || agentId === "gestao" ? "" : NO_DATA + "\n\n"}${who}${extra}`;
 }
 
 // Ordem de tentativa quando a chave (ex.: serviço intermediário) não libera o modelo escolhido.
@@ -148,6 +149,19 @@ async function docsContext(text: string): Promise<string> {
     console.error("drive", e);
     const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
     return head + `A consulta ao Google Drive falhou agora: ${why} Explique isso à pessoa com essas palavras e não invente arquivos.`;
+  }
+}
+
+// Para o agente de Gerenciamento: cartas de crédito, remarcações e possíveis estornos, lidos agora das planilhas.
+async function gestaoPrompt(text: string): Promise<string> {
+  const head = "\n\n# Planilhas do Google Drive\n";
+  try {
+    return head + "Você só LÊ estas planilhas; não altera nada nelas nem faz estorno. A situação de cada carta foi calculada pelo sistema. " +
+      "Use só estes dados, cite a planilha de origem e, se a informação não estiver aqui, diga isso. Não invente cartas, valores ou reservas.\n\n" + await gestaoContext(admin, text);
+  } catch (e) {
+    console.error("gestao", e);
+    const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
+    return head + `A leitura das planilhas falhou agora: ${why} Explique isso à pessoa e não invente dados.`;
   }
 }
 
@@ -218,6 +232,7 @@ Deno.serve(async (req) => {
 
         let system = systemFor(agentId, agents) + nowLine();
         if (agentId === "docs") system += await docsContext(text);
+        if (agentId === "gestao") system += await gestaoPrompt(text);
         const result = await streamWithRetry(ai, choice, key, system,
           history, (t) => { answer += t; send({ type: "delta", text: t }); });
         if (result === "refusal" && !answer) {

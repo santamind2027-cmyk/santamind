@@ -163,6 +163,9 @@ export const roomingCall = (payload) => driveCall('rooming', payload);
 // Todas as reservas dos meses que o período toca, com datas completas (conferência de pagamentos).
 export const roomingPeriod = (from, to) => driveCall('rooming.period', { from, to });
 
+// Gerenciamento: cartas de crédito, remarcações e estornos, lidos das planilhas (sem IA).
+export const gestaoCall = (kind, payload = {}) => driveCall('gestao', { kind, ...payload });
+
 // Contratos de grupo e dados do hotel para o papel timbrado.
 export async function loadHotel() {
   const { data, error } = await sb.from('hotel_profile').select('data').eq('id', 1).maybeSingle();
