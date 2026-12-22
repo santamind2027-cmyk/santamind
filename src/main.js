@@ -18,8 +18,9 @@ const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const DEMO = !api.configured;
 // Layout profissional (padrão, sem personagens). ?layout=classico volta ao escritório com personagens.
 const qLayout = new URLSearchParams(location.search).get('layout');
-if (qLayout) localStorage.setItem('sm-layout', qLayout === 'pro' ? 'pro' : 'classico');
-const PRO = localStorage.getItem('sm-layout') !== 'classico';
+// O layout profissional é o único no menu; quem tinha o clássico salvo volta para ele.
+localStorage.removeItem('sm-layout');
+const PRO = qLayout !== 'classico';
 document.documentElement.classList.toggle('pro', PRO);
 const ICON = {
   hub: '<path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"/>',
@@ -423,8 +424,6 @@ setInterval(tick, 10000);
     scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', openMenu);
     homeArt();
   }
-  $('layoutBtn').textContent = PRO ? 'Layout clássico' : 'Layout profissional';
-  $('layoutBtn').addEventListener('click', () => { localStorage.setItem('sm-layout', PRO ? 'classico' : 'pro'); location.search = ''; });
   tick();
   if (DEMO) {
     $('demoActs').hidden = false;
