@@ -368,6 +368,10 @@ html.pro #layoutBtn{display:inline-flex}
 .ctable .pnum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .psit b{display:block}.pok{color:var(--lime)}.pwarn{color:var(--orange)}
 .ctable td.psit small{font-size:12px;margin-top:2px}
+/* Linha inteira colorida: vermelho para diferença ou falta de pagamento, laranja para conferir à mão */
+.ctable .rbad td,.ctable .rbad:hover td{background:#5b2540}.ctable .rcheck td,.ctable .rcheck:hover td{background:#4a3a2e}
+.ctable .rbad td:first-child{box-shadow:inset 5px 0 0 #e2566a}.ctable .rcheck td:first-child{box-shadow:inset 5px 0 0 var(--orange)}
+.ctable .rbad small,.ctable .rcheck small{color:#d5deea}.rbad .pwarn{color:#ffb3bd}.rcheck .pwarn{color:#ffb871}
 .psetup{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .psetup summary{cursor:pointer;font-weight:700}
 .psetup ol{display:grid;gap:12px;padding-left:20px;max-width:75ch}
