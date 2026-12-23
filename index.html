@@ -139,6 +139,22 @@
       <div class="brow"><button class="btn" type="submit">Atualizar</button></div>
     </form>
     <p id="gmsg" class="help" aria-live="polite"></p>
+    <form id="gcard" class="sform gcard" hidden>
+      <h3 id="gcardTitle"></h3>
+      <div class="frow k3">
+        <label>Nome do hóspede<input name="hospede" maxlength="200" required></label>
+        <label>CPF<input name="cpf" maxlength="20" inputmode="numeric"></label>
+        <label>Número da carta<input name="numero" maxlength="20"></label>
+        <label>Data de emissão<input name="emissao" type="date"></label>
+        <label>Validade<input name="validade" maxlength="40" placeholder="1 ano, 6 meses ou 31/12/2027"></label>
+        <label>Valor, desconto ou diárias<input name="valor" maxlength="200" placeholder="1.200,00 ou 2 diárias"></label>
+        <label>Check-in agendado<input name="checkin" type="date"></label>
+        <label>Número do slip<input name="slip" maxlength="40"></label>
+      </div>
+      <label>Observação<textarea name="obs" rows="2" maxlength="1000"></textarea></label>
+      <p id="gcardMsg" class="help pwarn" role="alert"></p>
+      <div class="brow"><button class="btn pri" type="submit">Salvar na planilha</button><button class="btn" type="button" id="gcardOff">Fechar</button></div>
+    </form>
     <div id="gout"></div>
     <details id="groom" class="psetup" hidden>
       <summary>Conferir com o rooming list</summary>
@@ -406,9 +422,9 @@
         <h3>Conta Google (Drive)</h3>
         <p class="status" id="gstatus"></p>
         <ol class="help steps">
-          <li>No <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, ative a <b>Google Drive API</b> e crie um <b>ID do cliente OAuth</b> do tipo Aplicativo da Web.</li>
+          <li>No <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>, ative a <b>Google Drive API</b> e a <b>Google Sheets API</b> e crie um <b>ID do cliente OAuth</b> do tipo Aplicativo da Web.</li>
           <li>Em URIs de redirecionamento autorizados, adicione: <code id="gredir"></code> <button class="btn mini" type="button" id="gcopy">Copiar</button></li>
-          <li>Cole abaixo o Client ID e o Client Secret, salve e clique em Conectar. Na tela do Google, <b>marque a caixa do Google Drive</b>.</li>
+          <li>Cole abaixo o Client ID e o Client Secret, salve e clique em Conectar. Na tela do Google, <b>marque as caixas do Google Drive e das Planilhas Google</b>. Para criar e editar cartas de crédito, a conta precisa ser Editora da planilha.</li>
         </ol>
         <form id="gform" class="sform">
           <div class="frow">
