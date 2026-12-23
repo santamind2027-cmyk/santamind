@@ -73,7 +73,7 @@ Por isso a função `mail` é publicada com `verify_jwt` desligado: ela confere 
 ## Tarefas agendadas dos agentes
 
 O quadro **Em andamento** (`src/tarefas.js`) mostra o que está rodando, as tarefas agendadas e, com um **!**, os resultados que a pessoa ainda não abriu. O **!** aparece também no cartão do agente.
-Em **Agendar tarefas**, cada pessoa liga as suas, escolhe os horários e se vale para as chegadas de hoje ou de amanhã. Nenhuma usa IA:
+Em **Agendar tarefas**, cada pessoa liga as suas e escolhe os dias da semana, os horários e de quando são as chegadas: hoje, amanhã ou o próximo dia da semana (contando hoje). Nenhuma usa IA:
 
 - **Conferir reservas** (Reservas, só administradores): a mesma conferência da tela Pagamentos (`_shared/conferencia.js`, usado pela tela e pelo servidor).
 - **Gerar rooming list** (Estada): conta as chegadas do dia. Ao abrir, a lista é lida de novo na planilha, pronta para imprimir ou exportar.

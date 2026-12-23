@@ -22,6 +22,11 @@ type Profile = Access & { active: boolean };
 const LOCK_MS = 3 * 60000;
 const dayPlus = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() + n * 86400000));
 
+// De qual dia são as chegadas: o próximo dia da semana escolhido (contando hoje) ou hoje/amanhã.
+type Target = { day_offset: number; target_dow: number | null };
+const targetDay = (t: Target) =>
+  dayPlus(t.target_dow == null ? t.day_offset : (t.target_dow - new Date(`${dayPlus(0)}T00:00:00Z`).getUTCDay() + 7) % 7);
+
 // Tabela do TOTVS inteira (a API devolve no máximo 1000 linhas por vez) e quando ela chegou.
 async function report(table: string) {
   const { data: sync, error } = await admin.from(`${table}_sync`).select("*").maybeSingle();
@@ -78,14 +83,14 @@ const status = async (agent: string, state: "work" | "play", task: string | null
   if (error) console.error("status", error);
 };
 
-// Roda com trava por pessoa e tarefa e guarda o resultado, inclusive quando dá errado. offset: 0 = hoje, 1 = amanhã.
-async function runTask(owner: string, kind: Kind, offset?: number): Promise<Result> {
+// Roda com trava por pessoa e tarefa e guarda o resultado, inclusive quando dá errado. target: dia escolhido na tela; sem ele, vale o agendado.
+async function runTask(owner: string, kind: Kind, target?: Target): Promise<Result> {
   await admin.from("agent_tasks").upsert({ user_id: owner, kind }, { onConflict: "user_id,kind", ignoreDuplicates: true });
   const { data, error } = await admin.from("agent_tasks").update({ running_at: new Date().toISOString() })
-    .eq("user_id", owner).eq("kind", kind).or(`running_at.is.null,running_at.lt.${new Date(Date.now() - LOCK_MS).toISOString()}`).select("day_offset");
+    .eq("user_id", owner).eq("kind", kind).or(`running_at.is.null,running_at.lt.${new Date(Date.now() - LOCK_MS).toISOString()}`).select("day_offset, target_dow");
   if (error) throw error;
   if (!data?.length) throw new UserError("Esta tarefa já está rodando. Aguarde um pouco.");
-  const k = KINDS[kind], dia = dayPlus(offset ?? data[0].day_offset);
+  const k = KINDS[kind], dia = targetDay(target ?? data[0]);
   let result: Result;
   await status(k.agent, "work", `${k.doing} ${br(dia).slice(0, 5)}`);
   try {
@@ -124,7 +129,9 @@ Deno.serve(async (req) => {
   if (body.action !== "run" || !isKind(body.kind)) return json({ error: "Pedido inválido." }, 400);
   if (!allowed(await profileOf(auth.user.id), body.kind)) return json({ error: NOT_ALLOWED }, 403);
   try {
-    return json(await runTask(auth.user.id, body.kind, body.day === 0 || body.day === 1 ? body.day : undefined));
+    const dow = Number.isInteger(body.dow) && (body.dow as number) >= 0 && (body.dow as number) <= 6 ? body.dow as number : null;
+    const target = dow != null || body.day === 0 || body.day === 1 ? { day_offset: body.day === 1 ? 1 : 0, target_dow: dow } : undefined;
+    return json(await runTask(auth.user.id, body.kind, target));
   } catch (e) {
     if (e instanceof UserError) return json({ error: e.message }, 400);
     console.error(e);

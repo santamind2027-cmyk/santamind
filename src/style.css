@@ -473,5 +473,10 @@ body.modal{overflow:hidden}
 .tkitem .chk{display:flex;align-items:center;gap:10px;font-weight:700;min-height:32px}.tkitem .chk input{width:20px;height:20px;flex:none;accent-color:var(--lime)}
 .tkset{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.tkset label{display:grid;gap:6px;font-size:13px;font-weight:700}
 .tkset select,.tkset input{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white);font-size:16px;color-scheme:dark}
-.tkset .btn{min-height:44px}.tkitem .brow{align-items:center}
+.tkset .btn{min-height:44px}
+.tkweek{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tkweek>span{font-size:13px;font-weight:700;margin-right:4px}
+.tkweek label{position:relative;cursor:pointer}.tkweek input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.tkweek i{display:grid;place-items:center;min-width:46px;min-height:38px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--muted);font-style:normal;font-size:13px;font-weight:700}
+.tkweek input:checked+i{background:var(--lime);border-color:var(--lime);color:var(--navy)}.tkweek input:focus-visible+i{outline:2px solid var(--white);outline-offset:2px}
+.tkitem .brow{align-items:center}
 @media(max-width:560px){.feed li{grid-template-columns:minmax(0,1fr) auto}.feed li span:first-child{grid-column:1/-1}}
