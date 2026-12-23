@@ -133,7 +133,7 @@ function openReply(all) {
 }
 
 function drawWho() {
-  $('mwho').textContent = `${st.user} · ${plural(total, 'mensagem', 'mensagens')}${unseen != null ? `, ${plural(unseen, 'não lida', 'não lidas')}` : ''}`;
+  $('mwho').textContent = `Caixa: ${st.user} · ${plural(total, 'mensagem', 'mensagens')}${unseen != null ? `, ${plural(unseen, 'não lida', 'não lidas')}` : ''}`;
 }
 
 async function load(append = false) {
