@@ -39,14 +39,19 @@ table{width:100%;border-collapse:collapse}th,td{border:1px solid #777;padding:1.
 thead{display:table-header-group}tr{break-inside:avoid}td small{display:block;font-size:8pt;color:#333}td.obs{width:34%}
 .kst{display:inline-block;border:1px solid #000;border-radius:3px;padding:0 1.5mm;margin-right:1.5mm;font-size:8pt;font-weight:700}
 .pwarn{font-weight:700}
+.compact{font-size:8.5pt;line-height:1.2}.compact h1{font-size:13pt}.compact h3{font-size:10.5pt;margin:2mm 0 1.5mm}.compact p{margin:0 0 1mm}
+.compact th,.compact td{padding:.7mm 1.2mm}.compact .obs{width:auto}
+.tight{font-size:8pt;line-height:1.1}.tight h1{display:inline;font-size:11pt;margin-right:3mm}.tight .sub{display:inline}.tight h3{font-size:9.5pt;margin:1mm 0}.tight th,.tight td{padding:.25mm 1.2mm}
+.nw{white-space:nowrap}
 @media print{body{padding:0}.bar{display:none}}`;
 
+// compact: uma linha por quarto. tight: letra um pouco menor, para um dia cheio caber em uma página.
 // Abre a folha A4 em outra janela e chama a impressão. body já vem com os textos protegidos. Devolve false se o navegador bloqueou.
-export function printSheet({ title, sub, body, landscape }) {
+export function printSheet({ title, sub, body, compact, tight }) {
   const w = window.open('', '_blank');
   if (!w) return false;
   const now = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
-  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm}${CSS}</style></head><body>
+  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:${compact ? '7mm' : '12mm'}}${CSS}</style></head><body${compact ? ` class="compact${tight ? ' tight' : ''}"` : ''}>
     <div class="bar"><button type="button" id="imp">Imprimir ou salvar em PDF</button></div>
     <h1>${esc(title)}</h1><p class="sub">Hotel Santa Bárbara. ${esc(sub)} Impresso em ${esc(now)}.</p>${body}</body></html>`);
   w.document.close();

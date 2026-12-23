@@ -83,7 +83,7 @@ O agente **Estada** (`src/estada.js`, `supabase/functions/_shared/estada.ts`) l�
 - **Bolos:** coluna BOLO e observações com "bolo". O dia e o horário saem do texto (ex.: `bolo 19/12 as10h`), que aparece sempre inteiro na tela.
 - **Ornamentações:** observações com ornamentação, decoração, espumante, pétalas etc. Lua de mel e aniversário sem ornamentação ficam numa lista à parte.
 
-O botão **Imprimir** abre a lista da aba em folha A4. Em Chegadas do dia, **Exportar Excel** baixa o rooming list de chegada (`src/estada-saida.js`). Os dois respeitam a busca.
+O botão **Imprimir** abre a lista da aba em folha A4. Em Chegadas do dia, **Exportar Excel** baixa o rooming list de chegada (`src/estada-saida.js`). Os dois respeitam a busca. A folha impressa vai para as camareiras: sai em pé, sem valores e sem os trechos de pagamento das observações (`src/sem-pagamento.js`).
 
 Item sem dia anotado, com data fora da estadia ou reserva sem período na planilha aparece com aviso, em vez de sumir.
 
