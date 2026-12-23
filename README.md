@@ -69,6 +69,12 @@ e **Preparar resposta com IA** (rascunho que a pessoa revisa e envia). Critério
 `mail_schedule`; o `pg_cron` roda `mail_schedule_tick()` a cada 5 minutos e chama a função `mail` com uma senha do cofre (`mail_cron_secret`).
 Por isso a função `mail` é publicada com `verify_jwt` desligado: ela confere o login ou essa senha por conta própria.
 
+## Disponibilidade no motor de reservas
+
+A aba **Disponibilidade** (`src/disponibilidade.js`, `supabase/functions/motor/`) mostra os quartos e as tarifas à venda no motor de reservas
+do site (Niara/Omnibees), sem IA e sem userscript. A função usa o mesmo acesso anônimo dos visitantes do site e só consulta, nunca reserva.
+A Niara não documenta essa consulta: se o motor mudar, o ajuste é em `_shared/motor.ts`.
+
 ## Gerenciamento: cartas de crédito, remarcações e estornos
 
 O agente **Gerenciamento** (`src/gestao.js`, `supabase/functions/_shared/gestao.ts`) usa as planilhas do Drive, sem IA nas telas:

@@ -130,6 +130,10 @@ const fnCall = (fn) => async (action, payload = {}) => {
   if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
   return body;
 };
+
+// Quartos e tarifas à venda no motor de reservas do site (sem IA).
+export const motorCall = (stay) => fnCall('motor')('disponibilidade', stay);
+
 // Instagram do hotel: posts, comentários e respostas escritas pela equipe (sem IA).
 export const igCall = fnCall('instagram');
 

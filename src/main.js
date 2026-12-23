@@ -9,6 +9,7 @@ import { openMail } from './mail.js';
 import { openInsta } from './insta.js';
 import { openContrato } from './contrato.js';
 import { openConsulta } from './consulta.js';
+import { openDisponibilidade } from './disponibilidade.js';
 import { openConferencia } from './conferencia.js';
 import { GESTAO, openGestao } from './gestao.js';
 
@@ -43,7 +44,7 @@ AG.forEach((a, i) => { st.agents[a.id] = { state: DEMO && i % 2 ? 'work' : 'play
 const can = (...ids) => DEMO || st.isAdmin || !st.allowed || ids.some((id) => st.allowed.includes(id));
 const mine = () => AG.filter((a) => can(a.id));
 // Agentes que dão acesso a cada tela (basta um deles).
-const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])) };
+const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs'], disponibilidade: ['reservas'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])) };
 const canSee = (h) => !NEEDS[h] || can(...NEEDS[h]);
 function setAccess(profile) {
   st.isAdmin = profile?.role === 'admin';
@@ -174,7 +175,7 @@ const FUNCS = {
   social: [['instagram', 'Comentários do Instagram', 'Ver e responder os comentários da conta do hotel.']],
   grupos: [['contratos', 'Criar contrato de grupo', 'Preencher os dados do grupo e gerar o contrato no papel timbrado.'], ['gestao-contratos', 'Gerenciar contratos', 'Buscar, editar, reimprimir, duplicar e cancelar contratos.']],
   dayuse: [['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
-  reservas: [['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
+  reservas: [['disponibilidade', 'Ver disponibilidade', 'Quartos e tarifas à venda no motor de reservas do site.'], ['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   gestao: Object.entries(GESTAO).map(([hash, g]) => [hash, g.title, g.menu]),
   docs: [['consulta', 'Consulta rápida', 'Buscar no rooming list por dia, nome, apto ou grupo.'], ['drive', 'Google Drive', 'Navegar e buscar os arquivos do hotel.']],
 };
@@ -312,33 +313,35 @@ function route() {
   const drive = h === 'drive' && canSee(h) && !DEMO;
   const mail = h === 'email' && canSee(h) && !DEMO;
   const cons = h === 'consulta' && canSee(h) && !DEMO;
+  const disp = h === 'disponibilidade' && canSee(h) && !DEMO;
   const insta = h === 'instagram' && canSee(h) && !DEMO;
   const contr = (h === 'contratos' || h === 'gestao-contratos') && canSee(h) && !DEMO;
   const conf = h === 'pagamentos' && canSee(h) && !DEMO && st.isAdmin;
   const gest = h in GESTAO && canSee(h) && !DEMO;
-  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || insta || contr || conf || gest);
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || disp || insta || contr || conf || gest);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive || mail || cons || insta || contr || conf || gest; $('gestaoView').hidden = !gest; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || insta || contr || conf || gest); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons; $('goGestao').hidden = DEMO || gest;
+  $('officeView').hidden = settings || drive || mail || cons || disp || insta || contr || conf || gest; $('gestaoView').hidden = !gest; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons; $('dispView').hidden = !disp;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || disp || insta || contr || conf || gest); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons; $('goDisp').hidden = DEMO || disp; $('goGestao').hidden = DEMO || gest;
   if (PRO) {
-    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : gest ? 'goGestao' : 'goOffice';
-    ['goOffice', 'goConsulta', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goGestao', 'goDrive', 'goSettings'].forEach((k) => {
+    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : disp ? 'goDisp' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : gest ? 'goGestao' : 'goOffice';
+    ['goOffice', 'goConsulta', 'goDisp', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goGestao', 'goDrive', 'goSettings'].forEach((k) => {
       const el = $(k);
       el.hidden = k === 'goSettings' || k === 'goConf' ? !st.isAdmin || DEMO : k !== 'goOffice' && DEMO;
       el.classList.toggle('on', k === on);
       if (k === on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
   }
-  Object.entries({ goConsulta: 'consulta', goMail: 'email', goInsta: 'instagram', goContrato: 'contratos', goGestao: 'cartas', goDrive: 'drive' }).forEach(([k, scr]) => { if (!canSee(scr)) $(k).hidden = true; });
+  Object.entries({ goConsulta: 'consulta', goDisp: 'disponibilidade', goMail: 'email', goInsta: 'instagram', goContrato: 'contratos', goGestao: 'cartas', goDrive: 'drive' }).forEach(([k, scr]) => { if (!canSee(scr)) $(k).hidden = true; });
   if (settings) { openSettings(); drawAgentSettings(); }
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
   if (cons) openConsulta();
+  if (disp) openDisponibilidade();
   if (insta) openInsta();
   if (contr) openContrato(st.isAdmin, h === 'gestao-contratos' ? 'list' : 'form');
   if (conf) openConferencia();
   if (gest) openGestao(h);
-  if (!inApp || settings || drive || mail || cons || insta || contr || conf || gest) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (!inApp || settings || drive || mail || cons || disp || insta || contr || conf || gest) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
