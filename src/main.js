@@ -48,8 +48,15 @@ const mine = () => AG.filter((a) => can(a.id));
 // Agentes que dão acesso a cada tela (basta um deles).
 const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs'], disponibilidade: ['reservas'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])), ...Object.fromEntries(Object.keys(ESTADA).map((k) => [k, ['estada']])) };
 const canSee = (h) => !NEEDS[h] || can(...NEEDS[h]);
+// Menu com todas as telas: só administradores. A equipe chega às telas clicando nos agentes e tem só Voltar e Sair no topo.
+function setMenu(admin) {
+  const on = admin || DEMO;
+  document.documentElement.classList.toggle('nomenu', !on);
+  $('goOffice').textContent = !on ? 'Voltar aos agentes' : PRO ? 'Agentes' : 'Escritório';
+}
 function setAccess(profile) {
   st.isAdmin = profile?.role === 'admin';
+  setMenu(st.isAdmin);
   st.allowed = st.isAdmin ? null : profile?.agents ?? null;
   AG.forEach((a) => { const g = $('p-' + a.id); if (g) g.style.display = can(a.id) ? '' : 'none'; });
   if (st.sel !== 'hub' && !can(st.sel)) st.sel = 'hub';
@@ -336,6 +343,7 @@ function route() {
     });
   }
   Object.entries({ goConsulta: 'consulta', goDisp: 'disponibilidade', goMail: 'email', goInsta: 'instagram', goContrato: 'contratos', goGestao: 'cartas', goEstada: 'chegadas', goDrive: 'drive' }).forEach(([k, scr]) => { if (!canSee(scr)) $(k).hidden = true; });
+  $('goOffice').classList.toggle('here', h === 'escritorio');
   if (settings) { openSettings(); drawAgentSettings(); }
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
@@ -442,9 +450,8 @@ setInterval(tick, 10000);
 /* ---------- início ---------- */
 (async () => {
   if (PRO) {
-    $('goOffice').textContent = 'Agentes';
     document.querySelector('.otop h2').textContent = 'Agentes';
-    document.querySelector('.otop p').textContent = 'A equipe de agentes de IA do hotel. Clique em um agente para conversar.';
+    document.querySelector('.otop p').textContent = 'A equipe de agentes de IA do hotel. Clique em um agente para abrir as telas dele ou conversar.';
     document.querySelector('.hero h1').textContent = 'Central de inteligência do Hotel Santa Bárbara.';
     document.querySelector('.hero .lead').textContent = 'Agentes de IA, consulta do rooming list, e-mail, Instagram e Drive em um só painel. A IA sugere, a equipe revisa e decide.';
   } else {
@@ -452,6 +459,7 @@ setInterval(tick, 10000);
     homeArt();
   }
   tick();
+  setMenu(false);
   if (DEMO) {
     $('demoActs').hidden = false;
     $('lhint').textContent = 'Modo demonstração: o Supabase ainda não foi configurado. Qualquer email entra.';
@@ -468,6 +476,7 @@ setInterval(tick, 10000);
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem('sm-access')); } catch { /* sem registro */ }
     if (saved?.id === user.id) st.allowed = saved.role === 'admin' ? null : saved.agents ?? null; else saved = null;
+    setMenu(saved?.role === 'admin');
     if (saved && !['#configuracoes', '#pagamentos'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
     await enterApp(user).catch((e) => { console.error(e); if (!st.user) { location.hash = ''; route(); } });
   } else { if (location.hash !== '') location.hash = ''; route(); }
