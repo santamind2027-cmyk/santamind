@@ -1,6 +1,7 @@
 // Agente de Gerenciamento: cartas de crédito, remarcações e estornos, direto das planilhas do Drive.
 // Não usa IA. As cartas são criadas e editadas aqui e gravadas na planilha; estornos e remarcações, só leitura.
 import * as api from './api.js';
+import { abrirCarta, cartaFalta } from './carta.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,7 +12,7 @@ const brl = (n) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL
 // Endereço da tela (#hash) de cada função.
 export const GESTAO = {
   cartas: {
-    kind: 'cartas', title: 'Cartas de crédito', menu: 'Criar, editar e acompanhar as cartas válidas, vencendo, usadas ou vencidas.',
+    kind: 'cartas', title: 'Cartas de crédito', menu: 'Criar, editar, imprimir e acompanhar as cartas válidas, vencendo, usadas ou vencidas.',
     desc: 'As cartas da planilha do Drive, com a validade calculada pela data de emissão. O que você salva aqui é gravado na própria planilha. Esta tela não usa IA.',
     find: 'Hóspede, CPF, número da carta ou observação',
   },
@@ -79,7 +80,7 @@ async function saveCard(e) {
   try {
     cache.cartas = await api.saveCard(carta, was ? target(was) : null);
     closeCard();
-    if (cur === 'cartas') { $('gmsg').textContent = `Carta ${carta.numero} de ${carta.hospede} salva na planilha.`; draw(); }
+    if (cur === 'cartas') { $('gmsg').textContent = `Carta ${carta.numero} de ${carta.hospede} salva na planilha. Para imprimir, clique em Gerar carta na linha dela.`; draw(); }
   } catch (x) { $('gcardMsg').textContent = x.message; }
   b.disabled = false;
 }
@@ -99,10 +100,17 @@ async function markCard(c, marca, b) {
   } catch (x) { if (cur === 'cartas') $('gmsg').textContent = x.message; b.disabled = false; }
 }
 
-function cardActions(c, i) {
+function printCard(c) {
+  const falta = cartaFalta(c);
+  if (falta.length) $('gmsg').textContent = `Para gerar a carta de ${c.hospede}, preencha na planilha: ${falta.join(', ')}.`;
+  else $('gmsg').textContent = abrirCarta(c) ? '' : 'O navegador bloqueou a janela. Libere pop-ups para o hub e tente de novo.';
+}
+
+function cardActions(c, i, canEdit) {
   const btn = (a, t, cls = '') => `<button type="button" class="btn mini${cls}" data-act="${a}" data-i="${i}">${t}</button>`;
   const done = c.situacao === 'utilizada' || c.situacao === 'cancelada';
-  return `<td class="gacts">${btn('edit', 'Editar')}${done ? (MARKED.test(c.obs) ? btn('reativar', 'Reativar') : '') : btn('utilizada', 'Utilizada') + btn('cancelada', 'Cancelar', ' kdanger')}</td>`;
+  if (!canEdit) return `<td class="gacts">${btn('print', 'Gerar carta')}</td>`;
+  return `<td class="gacts">${btn('print', 'Gerar carta')}${btn('edit', 'Editar')}${done ? (MARKED.test(c.obs) ? btn('reativar', 'Reativar') : '') : btn('utilizada', 'Utilizada') + btn('cancelada', 'Cancelar', ' kdanger')}</td>`;
 }
 
 function drawCards(d) {
@@ -116,11 +124,11 @@ function drawCards(d) {
     const [label, cls] = LABEL[c.situacao];
     return `<tr><td><b>${esc(c.numero || 'sem número')}</b><small>emitida ${br(c.emissao)}</small></td><td>${esc(c.hospede)}${c.cpf ? `<small>CPF ${esc(c.cpf)}</small>` : ''}</td>
       <td>${c.valor ? esc(c.valor) : '<span class="pwarn">não preenchido</span>'}</td><td>${br(c.vence)}</td><td><span class="kst ${cls}">${label}</span></td>
-      <td>${br(c.checkin)}${c.slip ? `<small>slip ${esc(c.slip)}</small>` : ''}</td><td>${esc(c.obs)}</td>${d.editar.ok ? cardActions(c, d.cartas.indexOf(c)) : ''}</tr>`;
+      <td>${br(c.checkin)}${c.slip ? `<small>slip ${esc(c.slip)}</small>` : ''}</td><td>${esc(c.obs)}</td>${cardActions(c, d.cartas.indexOf(c), d.editar.ok)}</tr>`;
   });
   return `<div class="gtop"><p class="help">Fonte: ${link(d.arquivo)}. Conta como utilizada a carta com check-in que já passou ou com “utilizada” na observação. Os valores não somam cartas de diárias nem de desconto.</p>${d.editar.ok ? '<button type="button" class="btn pri" data-act="new">Nova carta</button>' : ''}</div>
     ${d.editar.ok ? '' : `<p class="help pwarn">${esc(d.editar.motivo)}</p>`}
-    <div class="cstats">${cards}</div>${wrap(`<th>Carta</th><th>Hóspede</th><th>Valor ou diárias</th><th>Vence em</th><th>Situação</th><th>Check-in</th><th>Observação</th>${d.editar.ok ? '<th>Ações</th>' : ''}`, rows, 'Nenhuma carta aqui.')}`;
+    <div class="cstats">${cards}</div>${wrap(`<th>Carta</th><th>Hóspede</th><th>Valor ou diárias</th><th>Vence em</th><th>Situação</th><th>Check-in</th><th>Observação</th><th>Ações</th>`, rows, 'Nenhuma carta aqui.')}`;
 }
 
 // Planilha de estornos ou remarcações: totais pela coluna SITUAÇÃO e valores pela coluna VALOR.
@@ -192,7 +200,7 @@ export function openGestao(hash) {
     $('gout').addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const c = cache.cartas.cartas[b.dataset.i], a = b.dataset.act;
-      if (a === 'new') openCard(null); else if (a === 'edit') openCard(c); else markCard(c, a, b);
+      if (a === 'new') openCard(null); else if (a === 'edit') openCard(c); else if (a === 'print') printCard(c); else markCard(c, a, b);
     });
     $('gout').addEventListener('click', (e) => { const b = e.target.closest('.cstat'); if (!b) return; if (cur === 'cartas') open = b.dataset.k; else pick = b.dataset.s; draw(); });
   }
