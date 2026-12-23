@@ -59,6 +59,8 @@ Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as info
 - **Inteligência artificial:** chaves da Claude, do Google Gemini e da OpenAI (cada uma testada, com a lista de modelos carregada da própria IA) e a escolha de IA e modelo por agente. A IA padrão atende a central e escolhe o agente.
   Com um serviço intermediário no cartão da Claude, a mesma chave aceita modelos de outras marcas (GPT, Grok, GLM, Kimi): clique em **Atualizar modelos** depois de mudar o grupo da chave, ou escolha **Outro** e digite o nome.
 - **Webmail:** dados IMAP (servidor, porta, usuário, senha). A conexão é testada antes de salvar.
+- **Aparência:** estilo claro ou escuro (padrão), guardado na conta de cada pessoa (`user_metadata.tema`). A equipe, que não abre Configurações, troca no botão ao lado de Sair.
+  No CSS, use as cores por função do topo de `src/style.css` (`--bg`, `--surface`, `--text`, `--accent`…), nunca a cor direta, para a tela servir aos dois estilos.
 - **Conta Google:** Client ID e Client Secret de um cliente OAuth do Google Cloud, depois "Conectar conta Google".
   URI de redirecionamento: `https://zrolohiliupyiuywtelz.supabase.co/functions/v1/google-callback`.
 

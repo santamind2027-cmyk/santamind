@@ -13,6 +13,7 @@ import { openDisponibilidade } from './disponibilidade.js';
 import { openConferencia } from './conferencia.js';
 import { GESTAO, openGestao } from './gestao.js';
 import { ESTADA, openEstada } from './estada.js';
+import { initTheme, loadTheme } from './tema.js';
 import { clearTasks, hasTasks, initTasks, loadTasks, mailOpened, menuItems, openTasks, pending, seeTask, taskRows } from './tarefas.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,6 +54,7 @@ const canSee = (h) => !NEEDS[h] || can(...NEEDS[h]);
 function setMenu(admin) {
   const on = admin || DEMO;
   document.documentElement.classList.toggle('nomenu', !on);
+  $('themeBtn').hidden = admin; // administradores mudam o estilo em Configurações
   $('goOffice').textContent = !on ? 'Voltar aos agentes' : PRO ? 'Agentes' : 'Escritório';
 }
 function setAccess(profile) {
@@ -375,6 +377,7 @@ async function enterApp(user) {
   $('me').textContent = user?.email || '';
   $('logout').hidden = DEMO;
   if (!DEMO) {
+    loadTheme();
     try {
       const { profile } = await api.adminCall('me');
       setAccess(profile);
@@ -481,6 +484,7 @@ setInterval(tick, 10000);
     homeArt();
   }
   tick();
+  initTheme();
   setMenu(false);
   if (DEMO) {
     $('demoActs').hidden = false;

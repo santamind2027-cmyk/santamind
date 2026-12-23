@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Santa Mind</title>
+<script>/* antes de desenhar a tela, para não piscar no outro estilo (src/tema.js) */try{if(localStorage.getItem('sm-tema')==='claro')document.documentElement.classList.add('light')}catch(e){}</script>
 <link rel="icon" href="./logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap">
@@ -57,6 +58,7 @@
     <a class="btn lnk" id="goEstada" href="#chegadas">Estada</a>
     <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
+    <button class="btn" id="themeBtn" type="button">Versão clara</button>
     <button class="btn" id="logout" type="button">Sair</button>
     <span class="pill pw"><span class="dot"></span><span id="nWork">0 trabalhando</span></span>
     <span class="pill pp"><span class="dot"></span><span id="nPlay">0 em pausa</span></span>
@@ -419,6 +421,7 @@
       <button type="button" data-t="ai">Inteligência artificial</button>
       <button type="button" data-t="imap">Webmail</button>
       <button type="button" data-t="google">Conta Google</button>
+      <button type="button" data-t="tema">Aparência</button>
     </nav>
     <div class="spanel">
       <div id="msg" class="smsg" role="status" hidden></div>
@@ -437,6 +440,16 @@
           <fieldset class="agpickf" id="uagf"><legend>Agentes que a pessoa pode usar</legend><div class="agpick" id="uag"></div></fieldset>
           <button class="btn pri" type="submit">Criar usuário</button>
         </form>
+      </section>
+
+      <section data-p="tema" hidden>
+        <h3>Aparência</h3>
+        <p class="help">Escolha o estilo do sistema. Vale só para você, em qualquer computador em que entrar. O resto da equipe troca o próprio estilo no botão ao lado de Sair.</p>
+        <fieldset class="themes" id="themes"><legend class="sr">Estilo do sistema</legend>
+          <label><svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#00142F"/><rect width="36" height="90" fill="#00142F"/><rect x="6" y="8" width="24" height="6" rx="2" fill="#BEE123"/><path d="M6 24h20M6 34h24M6 44h18" stroke="#a9b8cc" stroke-width="3"/><rect x="44" y="8" width="108" height="74" rx="4" fill="#06213f" stroke="#1b3a63"/><path d="M52 20h40" stroke="#fff" stroke-width="5"/><path d="M52 32h84M52 41h70" stroke="#a9b8cc" stroke-width="3"/><rect x="52" y="58" width="34" height="14" rx="4" fill="#BEE123"/></svg><span><input type="radio" name="tema" value="escuro"> Escuro</span></label>
+          <label><svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#F3F6FA"/><rect width="36" height="90" fill="#00142F"/><rect x="6" y="8" width="24" height="6" rx="2" fill="#BEE123"/><path d="M6 24h20M6 34h24M6 44h18" stroke="#a9b8cc" stroke-width="3"/><rect x="44" y="8" width="108" height="74" rx="4" fill="#fff" stroke="#C6D2E0"/><path d="M52 20h40" stroke="#00142F" stroke-width="5"/><path d="M52 32h84M52 41h70" stroke="#4B5D78" stroke-width="3"/><rect x="52" y="58" width="34" height="14" rx="4" fill="#BEE123"/></svg><span><input type="radio" name="tema" value="claro"> Claro</span></label>
+        </fieldset>
+        <p class="help" id="themeMsg" role="status"></p>
       </section>
 
       <section data-p="ai" hidden>

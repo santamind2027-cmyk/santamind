@@ -35,6 +35,19 @@ export async function signIn(email, password) {
   return data.user;
 }
 
+// Estilo da tela (claro ou escuro), guardado na conta da pessoa. Vazio = nunca escolheu.
+export async function loadTheme() {
+  if (!sb) return null;
+  const { data, error } = await sb.auth.getUser();
+  if (error) throw error;
+  return data.user.user_metadata?.tema ?? '';
+}
+export async function saveTheme(tema) {
+  if (!sb) return;
+  const { error } = await sb.auth.updateUser({ data: { tema } });
+  if (error) throw error;
+}
+
 export const signOut = () => sb?.auth.signOut();
 
 // Histórico da conversa do usuário com um agente (ou com a central, id "hub").
