@@ -417,12 +417,71 @@ async function readCards(token: string, folder: HubFolder): Promise<CardsRead> {
   if (!read) throw new DriveError(`A planilha "${file.name}" não tem as colunas esperadas (nome do hóspede, número da carta e data de emissão).`);
   return { file, ...read, sheets, block };
 }
-const cardsView = (r: CardsRead) => ({ arquivo: fileRef(r.file), cartas: r.cards, editar: { ok: !r.block, motivo: r.block }, proximo: nextNumber(r.cards, todaySP().y) });
+
+// Cartas canceladas saem da planilha e ficam guardadas no hub (tabela cancelled_cards), de onde podem voltar.
+type Cancelled = Card & { guardada: number };
+async function cancelledCards(admin: SupabaseClient): Promise<Cancelled[]> {
+  const { data, error } = await admin.from("cancelled_cards").select("id, card, reason, cancelled_on").order("id", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((x) => {
+    const card = x.card as Card;
+    return { ...card, obs: markObs(card.obs, "cancelada", x.cancelled_on, x.reason), situacao: "cancelada", aba: "", linha: 0, guardada: x.id };
+  });
+}
+async function cardsView(admin: SupabaseClient, r: CardsRead) {
+  const kept = await cancelledCards(admin);
+  // O número de uma carta cancelada não é usado de novo.
+  return { arquivo: fileRef(r.file), cartas: [...r.cards, ...kept], editar: { ok: !r.block, motivo: r.block }, proximo: nextNumber([...r.cards, ...kept], todaySP().y) };
+}
+const sameCard = (a: Card, b: Card) => { const x = cardForm(a), y = cardForm(b); return (Object.keys(x) as CardField[]).every((k) => x[k] === y[k]); };
+
+// Guarda a carta no hub e só depois tira a linha da planilha: se o Google recusar, nada se perde.
+async function cancelCard(admin: SupabaseClient, token: string, folder: HubFolder, r: CardsRead, card: Card, why: string, by: string) {
+  const { data, error } = await admin.from("cancelled_cards").insert({ card, reason: why, cancelled_on: todayIso(), cancelled_by: by }).select("id").single();
+  if (error) throw error;
+  const sheetId = r.sheets.find((s) => s.title === card.aba)!.sheetId;
+  try {
+    await sheetsApi(token, `${encodeURIComponent(r.file.id)}:batchUpdate`, { requests: [{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: card.linha - 1, endIndex: card.linha } } }] });
+  } catch (e) {
+    await admin.from("cancelled_cards").delete().eq("id", data.id);
+    throw e;
+  }
+  const after = await readCards(token, folder);
+  // Alguém mexeu na ordem das linhas no mesmo instante: avisa, em vez de deixar outra carta sumir em silêncio.
+  if (after.cards.filter((c) => sameCard(c, card)).length >= r.cards.filter((c) => sameCard(c, card)).length) {
+    await admin.from("cancelled_cards").delete().eq("id", data.id);
+    const lost = r.cards.find((c) => !after.cards.some((x) => sameCard(x, c)));
+    throw new DriveError(`A planilha mudou durante o cancelamento e saiu a linha errada${lost ? `: carta ${lost.numero || "sem número"}, de ${lost.hospede}` : ""}. Abra a planilha e use Arquivo > Histórico de versões para recuperar.`);
+  }
+  return cardsView(admin, after);
+}
+
+// Devolve para a planilha uma carta cancelada, em uma linha nova.
+export async function restoreCard(admin: SupabaseClient, id: number) {
+  const token = await driveToken(admin), folder = await hubFolder(admin);
+  const r = await readCards(token, folder);
+  if (r.block) throw new DriveError(r.block);
+  // Tira da lista antes de gravar, para dois cliques não criarem a carta duas vezes.
+  const { data, error } = await admin.from("cancelled_cards").delete().eq("id", id).select("*").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new DriveError("Essa carta já foi reativada. Clique em Atualizar.");
+  try {
+    const next = cardForm(data.card as Card), tab = r.tabs[0];
+    next.obs = markObs(next.obs, "reativar", todayIso());
+    const same = next.numero && r.cards.find((c) => c.numero === next.numero);
+    if (same) throw new DriveError(`A planilha já tem a carta ${same.numero}, de ${same.hospede}. Mude o número dela antes de reativar esta.`);
+    await writeCard(token, r, tab, null, next, (Object.keys(next) as CardField[]).filter((k) => next[k] && tab.cols[k] >= 0));
+  } catch (e) {
+    await admin.from("cancelled_cards").insert({ card: data.card, reason: data.reason, cancelled_on: data.cancelled_on, cancelled_by: data.cancelled_by });
+    throw e;
+  }
+  return cardsView(admin, await readCards(token, folder));
+}
 
 // Cria uma carta (sem "alvo") ou altera a que está na linha indicada. Relê a planilha antes de gravar:
 // se a linha mudou desde que a pessoa abriu a tela, não grava por cima.
 export type CardTarget = { aba: string; linha: number; antes: CardForm };
-export async function saveCard(admin: SupabaseClient, target: CardTarget | null, change: { form: CardForm } | { mark: Mark; why: string }) {
+export async function saveCard(admin: SupabaseClient, target: CardTarget | null, change: { form: CardForm } | { mark: Mark; why: string }, by: string) {
   const token = await driveToken(admin), folder = await hubFolder(admin);
   const r = await readCards(token, folder);
   if (r.block) throw new DriveError(r.block);
@@ -437,13 +496,18 @@ export async function saveCard(admin: SupabaseClient, target: CardTarget | null,
   if ("form" in change) next = change.form;
   else {
     if (!before) throw new DriveError("Carta não encontrada.");
+    if (change.mark === "cancelada") return cancelCard(admin, token, folder, r, before, change.why, by);
     next = { ...cardForm(before), obs: markObs(before.obs, change.mark, todayIso(), change.why) };
   }
   let fields: CardField[];
-  try { fields = cardChanges(next, before, r.cards, tab.cols); }
+  try { fields = cardChanges(next, before, [...r.cards, ...await cancelledCards(admin)], tab.cols); }
   catch (e) { if (e instanceof CardError) throw new DriveError(e.message); throw e; }
-  if (!fields.length) return cardsView(r);
+  if (!fields.length) return cardsView(admin, r);
+  await writeCard(token, r, tab, before, next, fields);
+  return cardsView(admin, await readCards(token, folder));
+}
 
+async function writeCard(token: string, r: CardsRead, tab: CardTab, before: Card | null, next: CardForm, fields: CardField[]) {
   const sheetId = r.sheets.find((s) => s.title === tab.aba)!.sheetId, row = before ? before.linha - 1 : tab.last;
   const requests: unknown[] = fields.map((k) => ({
     updateCells: { start: { sheetId, rowIndex: row, columnIndex: tab.cols[k] }, rows: [{ values: [cellFor(k, next[k])] }], fields: next[k] ? "userEnteredValue,userEnteredFormat.numberFormat" : "userEnteredValue" },
@@ -451,14 +515,13 @@ export async function saveCard(admin: SupabaseClient, target: CardTarget | null,
   // Carta nova entra em uma linha inserida depois da última: duas pessoas salvando juntas não se sobrescrevem.
   if (!before) requests.unshift({ insertDimension: { range: { sheetId, dimension: "ROWS", startIndex: row, endIndex: row + 1 }, inheritFromBefore: true } });
   await sheetsApi(token, `${encodeURIComponent(r.file.id)}:batchUpdate`, { requests });
-  return cardsView(await readCards(token, folder));
 }
 
 // Cartas, estornos e remarcações vêm cada um da sua planilha.
 export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind) {
   const token = await driveToken(admin);
   const folder = await hubFolder(admin);
-  if (kind === "cartas") return cardsView(await readCards(token, folder));
+  if (kind === "cartas") return cardsView(admin, await readCards(token, folder));
   const file = await subjectSheet(token, folder.folder_id, kind);
   const wb = file ? await workbook(token, file) : null;
   return { pasta: folder.folder_name ?? null, planilha: file && wb ? { arquivo: fileRef(file), tabelas: parseTable(wb) } : null };

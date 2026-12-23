@@ -1,5 +1,7 @@
 // Documento da carta de crédito, no modelo do hotel (papel timbrado do Word), preenchido com uma linha da planilha.
 // Abre em uma janela para conferir, ajustar o texto se precisar e imprimir ou salvar em PDF. Não usa IA.
+import { caixas, separar } from './condicoes.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -33,16 +35,19 @@ function credito(c) {
   return pct ? `possui um desconto de <b>${esc(pct[0])}</b>` : `possui um crédito de <b>${esc(c.valor.toUpperCase())}</b>`;
 }
 
-// Restrições de uso escritas na OBSERVAÇÃO. O resto dela (reserva, autorização, marcas do hub) é interno e não vai para o hóspede.
+// Restrições escritas à mão na OBSERVAÇÃO, sem usar as condições cadastradas. O resto dela (reserva, autorização, marcas do hub) é interno e não vai para o hóspede.
 const RESTRICAO = /nao valid|exceto|feriado|alta temporada|comemorativ|pacote|durante a semana/;
-const PADRAO = 'Não válida para feriados, alta temporada, datas comemorativas e pacotes de finais de semana.';
 export function restricoes(obs) {
   const semAcento = (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-  return String(obs ?? '').split('|').filter((t) => RESTRICAO.test(semAcento(t)) && !/^\s*(CANCELADA|UTILIZADA) em \d/.test(t))
-    .map((t) => t.replace(/\s+/g, ' ').trim().replace(/n+[ãa]o v[áa]lid[oa]/gi, 'não válida').replace(/\.?$/, '.'))
+  return separar(obs).resto.split('|').filter((t) => RESTRICAO.test(semAcento(t)) && !/^\s*(CANCELADA|UTILIZADA) em \d/.test(t))
+    .map((t) => t.replace(/\s+/g, ' ').trim().replace(/n+[ãa]o v[áa]lid[oa]s?/gi, 'não válida').replace(/\.?$/, '.'))
     .map((t) => t[0].toUpperCase() + t.slice(1)).join(' ');
 }
-const condicoes = (t) => `<b>Condições de uso:</b> ${esc(t)}`;
+// Texto das letras pequenas: as condições escolhidas e, se houver, a restrição escrita à mão.
+export function condicoes(escolhidas, obs) {
+  const texto = [escolhidas.length ? `${escolhidas.join('; ')}.` : '', restricoes(obs)].filter(Boolean).join(' ');
+  return texto ? `<b>Condições de uso:</b> ${esc(texto)}` : '';
+}
 
 export function cartaHTML(c) {
   const [y, m, d] = c.emissao.split('-').map(Number);
@@ -52,7 +57,7 @@ export function cartaHTML(c) {
     <p class="r">Sacra Família, ${d} de ${MESES[m - 1]} de ${y}.<br><b>Carta ${esc(numero)}</b></p>
     <p class="j t1">Informamos que <span id="art">o(a)</span> <b><span id="trat">Sr(a).</span> ${esc(c.hospede.toUpperCase())}${c.cpf ? ` <span id="port">portador(a)</span> do CPF ${esc(c.cpf)}` : ''}</b> ${credito(c)}, a ser utilizado ${prazo}. Para utilização do crédito, favor entrar em contato com nossa central de reservas no tel.: (24) 2107-3880 (WhatsApp) ou contato@hfsb.com.br.</p>
     <p class="j"><b>A cópia original desta deverá ser enviada para a central de reservas com pelo menos 5 dias de antecedência da data desejada.</b></p>
-    <p class="j obs" id="obs">${restricoes(c.obs) ? condicoes(restricoes(c.obs)) : ''}</p>
+    <p class="j obs" id="obs">${condicoes(separar(c.obs).escolhidas, c.obs)}</p>
     <p class="t2">Por ser a expressão da verdade,</p>
     <p class="t3">Subscrevemos</p>
     <p class="sig">Empreendimentos Turísticos Sacra Família Ltda. Me<br>CNPJ: 07.322.686/0001-86</p>`;
@@ -63,7 +68,8 @@ const CSS = `@page{size:A4;margin:0}*{box-sizing:border-box}
 body{margin:0;background:#e6e8ec;font:12pt/1.18 "Times New Roman",Times,serif;color:#000}
 .bar{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;background:#00142F;color:#fff;font:15px/1.4 Inter,Arial,sans-serif}
 .bar select,.bar button{font:inherit;min-height:40px;cursor:pointer;padding:0 14px;border-radius:10px;border:1px solid #52617a;background:#fff;color:#00142F}
-.bar button{background:#BEE123;border-color:#BEE123;font-weight:700;cursor:pointer}.bar .sec{background:transparent;border-color:#52617a;color:#fff;font-weight:400}.bar [hidden]{display:none}
+.bar button{background:#BEE123;border-color:#BEE123;font-weight:700;cursor:pointer}
+.bar details{flex-basis:100%}.bar summary{cursor:pointer;padding:6px 0}.bar #conds{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:4px 16px}.bar #conds label{display:flex;gap:8px;align-items:center;min-height:32px}
 .pg{position:relative;width:210mm;height:296.5mm;margin:16px auto;padding:37.5mm 10mm 40mm;background:#fff;overflow:hidden}
 .pg>img{position:absolute;top:10mm}.logo{left:10mm;width:20mm;height:20mm}.topo{right:10mm;width:122.4mm;height:19.8mm}
 .pg>img.rod{top:auto;right:0;bottom:10mm;width:2mm;height:20mm}
@@ -78,15 +84,16 @@ p{margin:0 0 5mm}.r{font-size:14pt;text-align:right}.j{text-align:justify}.t1{ma
 
 const TRAT = { x: ['o(a)', 'Sr(a).', 'portador(a)'], f: ['a', 'Sra.', 'portadora'], m: ['o', 'Sr.', 'portador'] };
 
-// Devolve false se o navegador bloqueou a janela.
-export function abrirCarta(c) {
+// lista: textos das condições cadastradas. Devolve false se o navegador bloqueou a janela.
+export function abrirCarta(c, lista) {
   const w = window.open('', '_blank');
   if (!w) return false;
   const img = (nome, cls) => `<img class="${cls}" src="${location.origin}/carta-${nome}.jpg" alt="">`;
   const aviso = { cancelada: 'CARTA CANCELADA', utilizada: 'CARTA JÁ UTILIZADA', vencida: 'CARTA VENCIDA' }[c.situacao];
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Carta de crédito ${esc(c.numero.replace('/', '-'))} ${esc(c.hospede)}</title><style>${CSS}</style></head><body>
     <div class="bar"><label>Tratamento <select id="sel"><option value="x">Sr(a).</option><option value="f">Sra.</option><option value="m">Sr.</option></select></label>
-      <button type="button" id="imp">Imprimir ou salvar em PDF</button><button type="button" id="pad" class="sec"${restricoes(c.obs) ? ' hidden' : ''}>Incluir restrição padrão</button><span>Clique no texto para ajustar. O ajuste vale só para esta impressão.</span></div>
+      <button type="button" id="imp">Imprimir ou salvar em PDF</button><span>Clique no texto para ajustar. O que você muda aqui vale só para esta impressão.</span>
+      <details open><summary>Condições de uso nesta carta</summary><div id="conds"></div></details></div>
     <div class="pg">${img('logo', 'logo')}${img('topo', 'topo')}${img('rodape', 'rod')}
       ${aviso ? `<p class="canc">${aviso}</p>` : ''}<div id="txt" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Texto da carta">${cartaHTML(c)}</div>
       <div class="site">www.hfsbarbara.com.br</div>
@@ -94,7 +101,7 @@ export function abrirCarta(c) {
   w.document.close();
   const $ = (id) => w.document.getElementById(id);
   $('sel').addEventListener('change', (e) => ['art', 'trat', 'port'].forEach((id, i) => { if ($(id)) $(id).textContent = TRAT[e.target.value][i]; }));
-  $('pad').addEventListener('click', () => { if ($('obs')) { $('obs').innerHTML = condicoes(PADRAO); $('pad').hidden = true; } });
+  caixas(w.document, $('conds'), lista, separar(c.obs).escolhidas, (m) => { if ($('obs')) $('obs').innerHTML = condicoes(m, c.obs); });
   $('imp').addEventListener('click', () => w.print());
   return true;
 }
