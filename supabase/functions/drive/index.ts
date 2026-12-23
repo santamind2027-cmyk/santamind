@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { CARD_FIELDS, type CardForm, type Mark } from "../_shared/gestao.ts";
-import { browse, type CardTarget, DriveError, gestaoLookup, type GestaoKind, gestaoRooming, restoreCard, roomingLookup, roomingPeriod, saveCard, search } from "../_shared/drive.ts";
+import { browse, type CardTarget, DriveError, estadaLookup, gestaoLookup, type GestaoKind, gestaoRooming, restoreCard, roomingLookup, roomingPeriod, saveCard, search } from "../_shared/drive.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
   // Qual agente dá acesso a cada parte: consulta do rooming list, conferência, planilhas ou o Drive em si.
-  const need = action === "rooming" ? ["dayuse", "reservas", "docs"] : action === "rooming.period" ? ["reservas"]
+  const need = action === "rooming" ? ["dayuse", "reservas", "docs"] : action === "rooming.period" ? ["reservas"] : action === "estada" ? ["estada"]
     : action === "gestao" || action.startsWith("cartas.") ? ["gestao"] : ["docs"];
   if (!canUse(profile, ...need)) return json({ error: NOT_ALLOWED }, 403);
   try {
@@ -46,6 +46,7 @@ Deno.serve(async (req) => {
       return json(await roomingLookup(admin, { date: str(body.date, 10), month: Number(body.month) || undefined, year: Number(body.year) || undefined, q: str(body.q, 100) }));
     }
     if (body.action === "rooming.period") return json(await roomingPeriod(admin, str(body.from, 10), str(body.to, 10)));
+    if (body.action === "estada") return json(await estadaLookup(admin, str(body.from, 10), str(body.to, 10)));
     if (body.action === "gestao") {
       const kind = str(body.kind, 20), y = Number(body.year), m = Number(body.month), months = Number(body.months) || 1;
       if (!["cartas", "remarcacoes", "estornos"].includes(kind)) return json({ error: "Função inválida." }, 400);

@@ -29,6 +29,10 @@ export const AGENTS = [
     shirt: '#1f8a8a', hair: '#5a3a22', skin: '#e7b48c', desk: [785, 420], play: { at: 'sofa', x: 1045, y: 430 },
     sugs: ['Quais cartas de crédito vencem nos próximos 60 dias?', 'Quais reservas foram remarcadas este mês?'],
     demo: 'Há 12 cartas de crédito em aberto e 2 vencem nos próximos 60 dias. Confira na planilha antes de avisar os hóspedes.' },
+  { id: 'estada', name: 'Estada', role: 'Chegadas, bolos e ornamentações', hs: 'bun', acc: 'flower', pants: '#3b3f46',
+    shirt: '#b8862b', hair: '#3a2a1a', skin: '#c98d63', desk: [785, 640], play: { at: 'sofa', x: 1110, y: 520 },
+    sugs: ['Quem chega hoje?', 'Quais bolos temos nesta semana?', 'Tem ornamentação para amanhã?'],
+    demo: 'Hoje chegam 14 quartos. Na semana há 3 bolos e 1 ornamentação anotados. Confirme sabor e horário com a cozinha.' },
 ];
 
 export const HUB = {
@@ -39,6 +43,7 @@ export const HUB = {
 // Assunto → agente: modo demonstração (sem Supabase) e filtro das sugestões da central.
 export const DEMO_ROUTE = [
   [/estorn|remarca|cartas? de cr[eé]dito/i, 'gestao'],
+  [/\bbolos?\b|ornamenta|decora[cç]|chegada/i, 'estada'],
   [/pag|reserv|extrat|pix/i, 'reservas'], [/grupo|orçament|evento|casament|retiro/i, 'grupos'],
   [/day ?use|vaga|piscina/i, 'dayuse'], [/insta|rede|coment|direct|face/i, 'social'],
   [/email|e-mail|caixa|mensage/i, 'email'], [/document|drive|polític|contrat|arquivo/i, 'docs'],

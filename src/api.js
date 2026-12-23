@@ -167,6 +167,9 @@ export const roomingCall = (payload) => driveCall('rooming', payload);
 // Todas as reservas dos meses que o período toca, com datas completas (conferência de pagamentos).
 export const roomingPeriod = (from, to) => driveCall('rooming.period', { from, to });
 
+// Estada: chegadas, bolos e ornamentações do período, lidos do rooming list (sem IA).
+export const estadaCall = (from, to) => driveCall('estada', { from, to });
+
 // Gerenciamento: cartas de crédito, remarcações e estornos, lidos das planilhas (sem IA).
 export const gestaoCall = (kind, payload = {}) => driveCall('gestao', { kind, ...payload });
 

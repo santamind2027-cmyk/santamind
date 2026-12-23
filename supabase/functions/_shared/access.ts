@@ -1,5 +1,5 @@
 // Agentes liberados por usuário (coluna profiles.agents). null = todos; administradores sempre usam todos.
-export const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs", "gestao"] as const;
+export const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs", "gestao", "estada"] as const;
 export type Access = { role: string; agents: string[] | null };
 
 // A pessoa pode usar algum destes agentes? Sem perfil, não.

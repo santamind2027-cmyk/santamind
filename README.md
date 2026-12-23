@@ -75,6 +75,16 @@ A aba **Disponibilidade** (`src/disponibilidade.js`, `supabase/functions/motor/`
 do site (Niara/Omnibees), sem IA e sem userscript. A função usa o mesmo acesso anônimo dos visitantes do site e só consulta, nunca reserva.
 A Niara não documenta essa consulta: se o motor mudar, o ajuste é em `_shared/motor.ts`.
 
+## Estada: chegadas, bolos e ornamentações
+
+O agente **Estada** (`src/estada.js`, `supabase/functions/_shared/estada.ts`) lê o rooming list do mês no Drive, sem IA nas telas:
+
+- **Chegadas do dia:** quem entra no dia escolhido, com pessoas, cama, hora, observações e o que falta pagar.
+- **Bolos:** coluna BOLO e observações com "bolo". O dia e o horário saem do texto (ex.: `bolo 19/12 as10h`), que aparece sempre inteiro na tela.
+- **Ornamentações:** observações com ornamentação, decoração, espumante, pétalas etc. Lua de mel e aniversário sem ornamentação ficam numa lista à parte.
+
+Item sem dia anotado, com data fora da estadia ou reserva sem período na planilha aparece com aviso, em vez de sumir.
+
 ## Gerenciamento: cartas de crédito, remarcações e estornos
 
 O agente **Gerenciamento** (`src/gestao.js`, `supabase/functions/_shared/gestao.ts`) usa as planilhas do Drive, sem IA nas telas:

@@ -2,6 +2,7 @@
 // Transforma cada linha em um registro e responde no código o que dá para contar
 // (chegadas, saídas, hospedados, busca por nome/apto/recibo), para a IA receber só o necessário.
 import * as XLSX from "npm:xlsx@0.18.5";
+import { stayDates } from "./estada.ts";
 
 export type Room = {
   tab: string; tipo: string; cliente: string; apto: string; cama: string;
@@ -12,9 +13,14 @@ export type Room = {
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim();
 const num = (v: string) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 0; };
 const PERIOD = /^\s*(\d{1,2})\s*[-aA]\s*(\d{1,2})\s*$/;
+const SLASH = /^\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*$/; // "08/10": só vale na coluna do guia, para não confundir com data ou horário
+
+// Linha com apto e recibo, mas sem o nome do hóspede ou sem período legível.
+export type LooseRow = { tab: string; apto: string; cliente: string; recibo: string };
 
 // Lê o arquivo; devolve null se não parecer um rooming list (aí o texto normal da planilha é usado).
-export function parseRooming(wb: XLSX.WorkBook): Room[] | null {
+// loose, se vier, recebe as reservas que ficaram de fora por falta de nome ou de período.
+export function parseRooming(wb: XLSX.WorkBook, loose?: LooseRow[]): Room[] | null {
   const out: Room[] = [];
   let found = false;
   for (const tab of wb.SheetNames) {
@@ -26,7 +32,7 @@ export function parseRooming(wb: XLSX.WorkBook): Room[] | null {
     const col = (re: RegExp, def: number) => { const i = head.findIndex((c) => re.test(c)); return i < 0 ? def : i; };
     const C = {
       tipo: col(/^tipo/, 0), cliente: col(/cliente/, 1), apto: col(/apto/, 2), cama: col(/cama/, 3), pessoas: col(/pessoas/, 4),
-      recibo: col(/recibo/, 8), hora: col(/^hora/, 10), obs1: col(/obs\.? ?1/, 11), obs2: col(/obs\.? ?2/, 12),
+      recibo: col(/recibo/, 8), guia: col(/guia/, 9), hora: col(/^hora/, 10), obs1: col(/obs\.? ?1/, 11), obs2: col(/obs\.? ?2/, 12),
       pago: col(/^pago/, 13), apagar: col(/pagar/, 14), voucher: col(/voucher/, 15), bolo: col(/bolo/, 16),
     };
     let tipo = "";
@@ -35,10 +41,11 @@ export function parseRooming(wb: XLSX.WorkBook): Room[] | null {
       if (g(C.tipo)) tipo = g(C.tipo);
       if (/^total/i.test(g(C.tipo))) continue;
       const cliente = g(C.cliente);
-      if (!cliente) continue;
+      const skip = () => { if (g(C.apto) && g(C.recibo)) loose?.push({ tab: tab.trim(), apto: g(C.apto), cliente, recibo: g(C.recibo).toUpperCase() }); };
+      if (!cliente) { skip(); continue; }
       // O período (ex.: "04-06") fica na coluna do guia; procura na linha toda por segurança.
-      const per = r.map((c) => String(c ?? "")).find((c) => PERIOD.test(c))?.match(PERIOD);
-      if (!per) continue;
+      const per = r.map((c) => String(c ?? "")).find((c) => PERIOD.test(c))?.match(PERIOD) ?? g(C.guia).match(SLASH);
+      if (!per) { skip(); continue; }
       out.push({
         tab, tipo: /^total/i.test(tipo) ? "" : tipo, cliente, apto: g(C.apto), cama: g(C.cama),
         a: num(g(C.pessoas)), s: num(g(C.pessoas + 1)), cm: num(g(C.pessoas + 2)), cmenos: num(g(C.pessoas + 3)),
@@ -155,14 +162,9 @@ export function queryRooming(rooms: Room[], month: number, day: number | null, t
 }
 
 // Conferência de pagamentos: cada reserva do arquivo do mês com a entrada e a saída em data completa.
-const isoDate = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
 export function datedRooms(rooms: Room[], month: number, year: number) {
-  return rooms.map((x) => {
-    // "30-02" numa aba do começo do mês (ex.: "01 A 03") entrou no fim do mês anterior; nas outras, sai no mês seguinte.
-    const wraps = x.fim < x.ini, before = wraps && (parseInt(x.tab, 10) || 31) <= 15;
-    return {
-      apto: x.apto, tipo: x.tipo, cliente: x.cliente, recibo: x.recibo, pago: x.pago, apagar: x.apagar, voucher: x.voucher, obs: x.obs.join(" / "),
-      entrada: isoDate(year, before ? month - 1 : month, x.ini), saida: isoDate(year, wraps && !before ? month + 1 : month, x.fim),
-    };
-  });
+  return rooms.map((x) => ({
+    apto: x.apto, tipo: x.tipo, cliente: x.cliente, recibo: x.recibo, pago: x.pago, apagar: x.apagar, voucher: x.voucher, obs: x.obs.join(" / "),
+    ...stayDates(x, month, year),
+  }));
 }

@@ -12,6 +12,7 @@ import { openConsulta } from './consulta.js';
 import { openDisponibilidade } from './disponibilidade.js';
 import { openConferencia } from './conferencia.js';
 import { GESTAO, openGestao } from './gestao.js';
+import { ESTADA, openEstada } from './estada.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,6 +32,7 @@ const ICON = {
   dayuse: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
   reservas: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3"/>',
   gestao: '<path d="M4 7h11M19 7h1M4 17h1M9 17h11"/><circle cx="17" cy="7" r="2"/><circle cx="7" cy="17" r="2"/>',
+  estada: '<path d="M4 17a8 8 0 0 1 16 0zM2.5 20h19M12 9V6M10 6h4"/>',
   docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
 };
 const ico = (id, size) => `<span class="av ico" style="width:${size}px;height:${size}px"><svg viewBox="0 0 24 24" width="${Math.round(size * .55)}" height="${Math.round(size * .55)}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ICON.hub}</svg></span>`;
@@ -44,7 +46,7 @@ AG.forEach((a, i) => { st.agents[a.id] = { state: DEMO && i % 2 ? 'work' : 'play
 const can = (...ids) => DEMO || st.isAdmin || !st.allowed || ids.some((id) => st.allowed.includes(id));
 const mine = () => AG.filter((a) => can(a.id));
 // Agentes que dão acesso a cada tela (basta um deles).
-const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs'], disponibilidade: ['reservas'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])) };
+const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs'], disponibilidade: ['reservas'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])), ...Object.fromEntries(Object.keys(ESTADA).map((k) => [k, ['estada']])) };
 const canSee = (h) => !NEEDS[h] || can(...NEEDS[h]);
 function setAccess(profile) {
   st.isAdmin = profile?.role === 'admin';
@@ -177,6 +179,7 @@ const FUNCS = {
   dayuse: [['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   reservas: [['disponibilidade', 'Ver disponibilidade', 'Quartos e tarifas à venda no motor de reservas do site.'], ['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   gestao: Object.entries(GESTAO).map(([hash, g]) => [hash, g.title, g.menu]),
+  estada: Object.entries(ESTADA).map(([hash, e]) => [hash, e.title, e.menu]),
   docs: [['consulta', 'Consulta rápida', 'Buscar no rooming list por dia, nome, apto ou grupo.'], ['drive', 'Google Drive', 'Navegar e buscar os arquivos do hotel.']],
 };
 function openMenu(id) {
@@ -318,20 +321,21 @@ function route() {
   const contr = (h === 'contratos' || h === 'gestao-contratos') && canSee(h) && !DEMO;
   const conf = h === 'pagamentos' && canSee(h) && !DEMO && st.isAdmin;
   const gest = h in GESTAO && canSee(h) && !DEMO;
-  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || disp || insta || contr || conf || gest);
+  const est = h in ESTADA && canSee(h) && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || disp || insta || contr || conf || gest || est);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive || mail || cons || disp || insta || contr || conf || gest; $('gestaoView').hidden = !gest; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons; $('dispView').hidden = !disp;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || disp || insta || contr || conf || gest); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons; $('goDisp').hidden = DEMO || disp; $('goGestao').hidden = DEMO || gest;
+  $('officeView').hidden = settings || drive || mail || cons || disp || insta || contr || conf || gest || est; $('gestaoView').hidden = !gest; $('estadaView').hidden = !est; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons; $('dispView').hidden = !disp;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || disp || insta || contr || conf || gest || est); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons; $('goDisp').hidden = DEMO || disp; $('goGestao').hidden = DEMO || gest; $('goEstada').hidden = DEMO || est;
   if (PRO) {
-    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : disp ? 'goDisp' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : gest ? 'goGestao' : 'goOffice';
-    ['goOffice', 'goConsulta', 'goDisp', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goGestao', 'goDrive', 'goSettings'].forEach((k) => {
+    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : disp ? 'goDisp' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : gest ? 'goGestao' : est ? 'goEstada' : 'goOffice';
+    ['goOffice', 'goConsulta', 'goDisp', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goGestao', 'goEstada', 'goDrive', 'goSettings'].forEach((k) => {
       const el = $(k);
       el.hidden = k === 'goSettings' || k === 'goConf' ? !st.isAdmin || DEMO : k !== 'goOffice' && DEMO;
       el.classList.toggle('on', k === on);
       if (k === on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
   }
-  Object.entries({ goConsulta: 'consulta', goDisp: 'disponibilidade', goMail: 'email', goInsta: 'instagram', goContrato: 'contratos', goGestao: 'cartas', goDrive: 'drive' }).forEach(([k, scr]) => { if (!canSee(scr)) $(k).hidden = true; });
+  Object.entries({ goConsulta: 'consulta', goDisp: 'disponibilidade', goMail: 'email', goInsta: 'instagram', goContrato: 'contratos', goGestao: 'cartas', goEstada: 'chegadas', goDrive: 'drive' }).forEach(([k, scr]) => { if (!canSee(scr)) $(k).hidden = true; });
   if (settings) { openSettings(); drawAgentSettings(); }
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
@@ -341,7 +345,8 @@ function route() {
   if (contr) openContrato(st.isAdmin, h === 'gestao-contratos' ? 'list' : 'form');
   if (conf) openConferencia();
   if (gest) openGestao(h);
-  if (!inApp || settings || drive || mail || cons || disp || insta || contr || conf || gest) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (est) openEstada(h);
+  if (!inApp || settings || drive || mail || cons || disp || insta || contr || conf || gest || est) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
