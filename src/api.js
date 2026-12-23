@@ -45,8 +45,12 @@ export async function loadStatus() {
   return data;
 }
 
+// Cada entrada no hub abre um canal novo e fecha o anterior: o Supabase recusa ouvir de novo um canal já aberto,
+// e isso impedia entrar outra vez sem recarregar a página.
+let statusChannel = null, statusTurn = 0;
 export function watchStatus(onChange) {
-  return sb.channel('agent_status')
+  if (statusChannel) sb.removeChannel(statusChannel);
+  statusChannel = sb.channel(`agent_status_${++statusTurn}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_status' }, (p) => onChange(p.new))
     .subscribe();
 }
