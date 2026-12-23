@@ -119,7 +119,8 @@ async function load(fresh) {
   draw();
 }
 
-export function openEstada(hash) {
+// day: dia vindo de uma tarefa agendada.
+export function openEstada(hash, day) {
   if (!ready) {
     ready = true;
     $('efrom').value = iso(new Date());
@@ -135,10 +136,11 @@ export function openEstada(hash) {
     });
   }
   cur = hash;
-  const e = ESTADA[hash], day = hash === 'chegadas';
+  if (day) { $('efrom').value = day; $('eq').value = ''; }
+  const e = ESTADA[hash], oneDay = hash === 'chegadas';
   $('etitle').textContent = e.title; $('edesc').textContent = `${e.desc} Esta tela não usa IA e não altera a planilha.`;
   $('etabs').innerHTML = Object.entries(ESTADA).map(([k, x]) => `<a href="#${k}"${k === hash ? ' class="on" aria-current="page"' : ''}>${x.title}</a>`).join('');
-  $('efromLabel').textContent = day ? 'Dia' : 'A partir de';
-  $('espanBox').hidden = day;
-  load();
+  $('efromLabel').textContent = oneDay ? 'Dia' : 'A partir de';
+  $('espanBox').hidden = oneDay;
+  load(!!day);
 }
