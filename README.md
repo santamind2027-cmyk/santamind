@@ -72,7 +72,7 @@ Por isso a função `mail` é publicada com `verify_jwt` desligado: ela confere 
 
 O agente **Gerenciamento** (`src/gestao.js`, `supabase/functions/_shared/gestao.ts`) usa as planilhas do Drive, sem IA nas telas:
 
-- **Cartas de crédito:** planilha com "Cartas de crédito" no nome, solta na pasta do hub. O vencimento é a emissão mais a validade. O botão **Gerar carta** monta o documento no modelo do hotel (`src/carta.js`), para imprimir ou salvar em PDF.
+- **Cartas de crédito:** planilha com "Cartas de crédito" no nome, solta na pasta do hub. O vencimento é a emissão mais a validade. O botão **Gerar carta** monta o documento no modelo do hotel (`src/carta.js`), para imprimir ou salvar em PDF; as restrições de uso escritas na OBSERVAÇÃO saem em letras pequenas.
   Toda a equipe pode criar, editar, marcar como utilizada e cancelar; o hub grava na própria planilha pela Google Sheets API (ativada no projeto do Google Cloud) com a conta conectada, que precisa ser Editora. Utilizada e cancelada ficam marcadas na coluna OBSERVAÇÃO, e nenhuma linha é apagada.
 - **Estornos** e **Remarcações:** planilhas com "Estornos" e "Remarcações" no nome, soltas na mesma pasta. A tela mostra as colunas que existirem, com totais pela coluna SITUAÇÃO e pela coluna VALOR.
 - **Conferir com o rooming list:** opcional nas duas telas; lista reservas com "remarcação" na observação, ou com A PAGAR negativo, para achar o que ficou fora da planilha.
