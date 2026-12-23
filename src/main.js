@@ -439,7 +439,13 @@ $('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'
 $('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
 $('allWork').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'work', 'Tarefa de demonstração'), i * 150)));
 $('allPlay').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'play'), i * 150)));
-$('logout').addEventListener('click', async () => { st.user = null; localStorage.removeItem('sm-access'); await api.signOut(); setAccess(null); clearTasks(); st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
+// Cada tela guarda dados na memória da página (e-mail aberto, conversas, listas). Recarregar apaga tudo,
+// para a próxima pessoa que entrar neste navegador não ver nada de quem saiu.
+function clearScreens() {
+  history.replaceState(null, '', location.pathname + location.search);
+  location.reload();
+}
+$('logout').addEventListener('click', async () => { st.user = null; localStorage.removeItem('sm-access'); await api.signOut(); clearScreens(); });
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('lerr'); err.hidden = true;
@@ -496,5 +502,6 @@ setInterval(tick, 10000);
     if (saved && !['#configuracoes', '#pagamentos'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
     await enterApp(user).catch((e) => { console.error(e); if (!st.user) { location.hash = ''; route(); } });
   } else { if (location.hash !== '') location.hash = ''; route(); }
-  api.onSignedOut(() => { if (!st.user) return; st.user = null; setAccess(null); clearTasks(); localStorage.removeItem('sm-access'); location.hash = ''; route(); });
+  if (!DEMO) api.onUserChanged(clearScreens);
+  api.onSignedOut(() => { if (!st.user) return; st.user = null; localStorage.removeItem('sm-access'); clearScreens(); });
 })();

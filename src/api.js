@@ -18,6 +18,17 @@ export function onSignedOut(fn) {
   if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') fn(); });
 }
 
+// Avisa quando outra pessoa entra neste navegador, nesta aba ou em outra.
+export function onUserChanged(fn) {
+  let last = null;
+  if (sb) sb.auth.onAuthStateChange((ev, session) => {
+    const id = session?.user?.id;
+    if (!id) return;
+    if (last && last !== id) fn();
+    last = id;
+  });
+}
+
 export async function signIn(email, password) {
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) throw error;
