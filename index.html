@@ -48,6 +48,7 @@
     <span class="who-am-i" id="me"></span>
     <a class="btn lnk" id="goOffice" href="#escritorio" hidden>Escritório</a>
     <a class="btn lnk" id="goConsulta" href="#consulta">Consulta</a>
+    <a class="btn lnk" id="goDisp" href="#disponibilidade">Disponibilidade</a>
     <a class="btn lnk" id="goMail" href="#email">E-mail</a>
     <a class="btn lnk" id="goInsta" href="#instagram">Instagram</a>
     <a class="btn lnk" id="goContrato" href="#contratos">Contratos</a>
@@ -99,6 +100,22 @@
     <div id="cquick" class="brow cquick"><button class="btn mini" type="button" data-d="0">Hoje</button><button class="btn mini" type="button" data-d="1">Amanhã</button><button class="btn mini" type="button" data-d="2">Depois de amanhã</button></div>
     <p id="cmsg" class="help" aria-live="polite"></p>
     <div id="cout"></div>
+  </div>
+</section>
+
+<section id="dispView" class="settings" hidden aria-label="Disponibilidade">
+  <div class="shead"><h2>Disponibilidade</h2><p>Quartos e tarifas à venda agora no motor de reservas do site. Esta tela só consulta, não faz reserva. Ela não usa IA, então não gasta crédito.</p></div>
+  <div class="spanel">
+    <form id="dform" class="cform">
+      <label>Chegada<input id="dfrom" type="date" required></label>
+      <label>Saída<input id="dto" type="date" required></label>
+      <label>Adultos<input id="dadults" type="number" min="1" max="10" value="2" required></label>
+      <label>Crianças<input id="dkids" type="number" min="0" max="6" value="0" required></label>
+      <div id="dages" class="cform"></div>
+      <div class="brow"><button class="btn pri" type="submit">Buscar</button></div>
+    </form>
+    <p id="dmsg" class="help" aria-live="polite"></p>
+    <div id="dout"></div>
   </div>
 </section>
 
