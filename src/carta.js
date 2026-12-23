@@ -33,6 +33,17 @@ function credito(c) {
   return pct ? `possui um desconto de <b>${esc(pct[0])}</b>` : `possui um crédito de <b>${esc(c.valor.toUpperCase())}</b>`;
 }
 
+// Restrições de uso escritas na OBSERVAÇÃO. O resto dela (reserva, autorização, marcas do hub) é interno e não vai para o hóspede.
+const RESTRICAO = /nao valid|exceto|feriado|alta temporada|comemorativ|pacote|durante a semana/;
+const PADRAO = 'Não válida para feriados, alta temporada, datas comemorativas e pacotes de finais de semana.';
+export function restricoes(obs) {
+  const semAcento = (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  return String(obs ?? '').split('|').filter((t) => RESTRICAO.test(semAcento(t)) && !/^\s*(CANCELADA|UTILIZADA) em \d/.test(t))
+    .map((t) => t.replace(/\s+/g, ' ').trim().replace(/n+[ãa]o v[áa]lid[oa]/gi, 'não válida').replace(/\.?$/, '.'))
+    .map((t) => t[0].toUpperCase() + t.slice(1)).join(' ');
+}
+const condicoes = (t) => `<b>Condições de uso:</b> ${esc(t)}`;
+
 export function cartaHTML(c) {
   const [y, m, d] = c.emissao.split('-').map(Number);
   const numero = c.numero.replace(/^\s*(\d+)\s*\//, (_, n) => `${n.padStart(3, '0')}/`);
@@ -41,6 +52,7 @@ export function cartaHTML(c) {
     <p class="r">Sacra Família, ${d} de ${MESES[m - 1]} de ${y}.<br><b>Carta ${esc(numero)}</b></p>
     <p class="j t1">Informamos que <span id="art">o(a)</span> <b><span id="trat">Sr(a).</span> ${esc(c.hospede.toUpperCase())}${c.cpf ? ` <span id="port">portador(a)</span> do CPF ${esc(c.cpf)}` : ''}</b> ${credito(c)}, a ser utilizado ${prazo}. Para utilização do crédito, favor entrar em contato com nossa central de reservas no tel.: (24) 2107-3880 (WhatsApp) ou contato@hfsb.com.br.</p>
     <p class="j"><b>A cópia original desta deverá ser enviada para a central de reservas com pelo menos 5 dias de antecedência da data desejada.</b></p>
+    <p class="j obs" id="obs">${restricoes(c.obs) ? condicoes(restricoes(c.obs)) : ''}</p>
     <p class="t2">Por ser a expressão da verdade,</p>
     <p class="t3">Subscrevemos</p>
     <p class="sig">Empreendimentos Turísticos Sacra Família Ltda. Me<br>CNPJ: 07.322.686/0001-86</p>`;
@@ -50,8 +62,8 @@ export function cartaHTML(c) {
 const CSS = `@page{size:A4;margin:0}*{box-sizing:border-box}
 body{margin:0;background:#e6e8ec;font:12pt/1.18 "Times New Roman",Times,serif;color:#000}
 .bar{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;background:#00142F;color:#fff;font:15px/1.4 Inter,Arial,sans-serif}
-.bar select,.bar button{font:inherit;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #52617a;background:#fff;color:#00142F}
-.bar button{background:#BEE123;border-color:#BEE123;font-weight:700;cursor:pointer}
+.bar select,.bar button{font:inherit;min-height:40px;cursor:pointer;padding:0 14px;border-radius:10px;border:1px solid #52617a;background:#fff;color:#00142F}
+.bar button{background:#BEE123;border-color:#BEE123;font-weight:700;cursor:pointer}.bar .sec{background:transparent;border-color:#52617a;color:#fff;font-weight:400}.bar [hidden]{display:none}
 .pg{position:relative;width:210mm;height:296.5mm;margin:16px auto;padding:37.5mm 10mm 40mm;background:#fff;overflow:hidden}
 .pg>img{position:absolute;top:10mm}.logo{left:10mm;width:20mm;height:20mm}.topo{right:10mm;width:122.4mm;height:19.8mm}
 .pg>img.rod{top:auto;right:0;bottom:10mm;width:2mm;height:20mm}
@@ -59,7 +71,7 @@ body{margin:0;background:#e6e8ec;font:12pt/1.18 "Times New Roman",Times,serif;co
 .end{position:absolute;right:12.5mm;bottom:12mm;text-align:right;color:#404040;font:9pt/1.35 Calibri,Carlito,Arial,sans-serif}
 #txt:focus{outline:2px dashed #9aa7bd;outline-offset:6px}
 h1{font-size:30pt;line-height:1.15;text-align:center;margin:5mm 0 12mm}
-p{margin:0 0 5mm}.r{font-size:14pt;text-align:right}.j{text-align:justify}.t1{margin-top:15mm}.t2{margin-top:22mm}.t3{font-size:14pt;margin-top:11mm}
+p{margin:0 0 5mm}.r{font-size:14pt;text-align:right}.j{text-align:justify}.t1{margin-top:15mm}.obs{font-size:9pt;min-height:4mm}.t2{margin-top:13mm}.t3{font-size:14pt;margin-top:11mm}
 .sig{margin-top:14mm;border-top:1.5pt solid #000;padding-top:1mm;text-align:center}
 .canc{border:3px solid #b00000;color:#b00000;font:700 16pt Arial,sans-serif;text-align:center;padding:6px;margin:0}
 @media print{body{background:#fff}.bar{display:none}.pg{margin:0}#txt:focus{outline:0}}`;
@@ -74,7 +86,7 @@ export function abrirCarta(c) {
   const aviso = { cancelada: 'CARTA CANCELADA', utilizada: 'CARTA JÁ UTILIZADA', vencida: 'CARTA VENCIDA' }[c.situacao];
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Carta de crédito ${esc(c.numero.replace('/', '-'))} ${esc(c.hospede)}</title><style>${CSS}</style></head><body>
     <div class="bar"><label>Tratamento <select id="sel"><option value="x">Sr(a).</option><option value="f">Sra.</option><option value="m">Sr.</option></select></label>
-      <button type="button" id="imp">Imprimir ou salvar em PDF</button><span>Clique no texto para ajustar. O ajuste vale só para esta impressão.</span></div>
+      <button type="button" id="imp">Imprimir ou salvar em PDF</button><button type="button" id="pad" class="sec"${restricoes(c.obs) ? ' hidden' : ''}>Incluir restrição padrão</button><span>Clique no texto para ajustar. O ajuste vale só para esta impressão.</span></div>
     <div class="pg">${img('logo', 'logo')}${img('topo', 'topo')}${img('rodape', 'rod')}
       ${aviso ? `<p class="canc">${aviso}</p>` : ''}<div id="txt" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Texto da carta">${cartaHTML(c)}</div>
       <div class="site">www.hfsbarbara.com.br</div>
@@ -82,6 +94,7 @@ export function abrirCarta(c) {
   w.document.close();
   const $ = (id) => w.document.getElementById(id);
   $('sel').addEventListener('change', (e) => ['art', 'trat', 'port'].forEach((id, i) => { if ($(id)) $(id).textContent = TRAT[e.target.value][i]; }));
+  $('pad').addEventListener('click', () => { if ($('obs')) { $('obs').innerHTML = condicoes(PADRAO); $('pad').hidden = true; } });
   $('imp').addEventListener('click', () => w.print());
   return true;
 }
