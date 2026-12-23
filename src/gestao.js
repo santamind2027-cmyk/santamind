@@ -44,7 +44,7 @@ let ready = false, cur = null, seq = 0, open = 'abertas', pick = '';
 const cache = {}; // resposta de cada consulta, para trocar de aba sem reler a planilha
 
 // Valores do rooming list chegam como "R$ 1,238.12", "-R$ 205.60" ou "R$217,00": o último separador é o decimal.
-function toNumber(v) {
+export function toNumber(v) {
   const t = String(v ?? '').replace(/[^\d.,]/g, '');
   if (!/\d/.test(t)) return null;
   const m = t.match(/^(.*)[.,](\d{1,2})$/);

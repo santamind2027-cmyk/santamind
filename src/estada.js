@@ -1,6 +1,7 @@
 // Agente de Estada: chegadas do dia, bolos e ornamentações, direto do rooming list do Drive. Não usa IA.
 import * as api from './api.js';
 import { cash } from './gestao.js';
+import { exportArrivals, printSheet } from './estada-saida.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,7 +34,7 @@ function drawArrivals(list) {
   if (!list.length) return `<h3 class="csub">${week(day)}, ${br(day)}</h3><p class="help">Nenhuma chegada encontrada.</p>`;
   return `<h3 class="csub">${week(day)}, ${br(day)}: ${count(list.length, 'quarto', 'quartos')}, ${who}</h3>${wrap(['Apto', 'Hóspede', 'Saída', 'Pessoas', 'Cama', 'Hora', 'Observações', 'À pagar'], list.map((x) => `<tr>${room(x)}
     <td>${br(x.saida)}</td><td>${people(x)}</td><td>${esc(x.cama)}</td><td>${esc(x.hora)}</td>
-    <td>${x.tags.map((k) => `<span class="kst on">${esc(k)}</span>`).join('')}${esc(x.notas.join(' / '))}</td><td>${cash(x.apagar)}</td></tr>`))}`;
+    <td class="obs">${x.tags.map((k) => `<span class="kst on">${esc(k)}</span>`).join('')}${esc(x.notas.join(' / '))}</td><td>${cash(x.apagar)}</td></tr>`))}`;
 }
 
 // Lista por dia; o que não tem dia anotado vai para o fim, para a equipe confirmar.
@@ -50,7 +51,13 @@ function drawDays(list, cake) {
 function draw() {
   if (!data) return;
   const d = data, link = (f) => (f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener">${esc(f.nome)}</a>` : esc(f.nome));
-  let h = `<p class="help">Fonte: ${d.arquivos.map(link).join(', ')}.${d.faltando.length ? ` <span class="pwarn">Sem rooming list no Drive: ${d.faltando.map(esc).join(', ')}.</span>` : ''}</p>`;
+  $('eout').innerHTML = `<p class="help">Fonte: ${d.arquivos.map(link).join(', ')}.${d.faltando.length ? ` <span class="pwarn">Sem rooming list no Drive: ${d.faltando.map(esc).join(', ')}.</span>` : ''}</p>${body()}`;
+}
+
+// Listas da aba aberta, iguais na tela e na folha impressa.
+function body() {
+  const d = data;
+  let h = '';
   if (d.semPeriodo.length) h += `<p class="help pwarn">Reservas sem nome ou sem período legível na planilha, por isso fora das listas: ${d.semPeriodo.map((x) => `apto ${esc(x.apto)}, ${esc(x.cliente || 'sem nome')} (aba ${esc(x.tab)})`).join('; ')}.</p>`;
   if (cur === 'chegadas') h += drawArrivals(d.chegadas.filter(match));
   else {
@@ -61,8 +68,24 @@ function draw() {
       h += `<h3 class="csub">Datas especiais sem ornamentação anotada</h3>${wrap(['Apto', 'Hóspede', 'Estadia', 'Anotação na planilha'], special.map((x) => `<tr>${room(x)}<td>${br(x.entrada)} a ${br(x.saida)}</td><td>${esc(x.texto)}</td></tr>`))}`;
     }
   }
-  $('eout').innerHTML = h;
+  return h;
 }
+
+function print() {
+  const from = $('efrom').value, q = $('eq').value.trim(), day = cur === 'chegadas';
+  const sub = [day ? '' : `De ${br(from)} a ${br(until())}.`, q && `Só o que combina com “${q}”.`].filter(Boolean).join(' ');
+  const ok = printSheet({ title: ESTADA[cur].title, sub, body: body(), landscape: day });
+  $('emsg').textContent = ok ? '' : 'O navegador bloqueou a janela de impressão. Libere pop-ups para o hub e tente de novo.';
+}
+
+async function download(b) {
+  b.disabled = true; $('emsg').textContent = 'Montando a planilha…';
+  try { await exportArrivals(data.chegadas.filter(match), $('efrom').value, data.semPeriodo); $('emsg').textContent = ''; }
+  catch (e) { console.error(e); $('emsg').textContent = 'Não consegui montar a planilha. Atualize a página e tente de novo.'; }
+  buttons();
+}
+
+const buttons = () => { $('eprint').disabled = !data; $('exls').disabled = !data?.chegadas.length; $('exls').hidden = cur !== 'chegadas'; };
 
 const until = () => (cur === 'chegadas' ? $('efrom').value : plus($('efrom').value, Number($('espan').value) - 1));
 
@@ -72,7 +95,7 @@ async function load(fresh) {
   const key = `${from}|${until()}`, id = ++seq; // se a pessoa mudar a busca, a resposta antiga é ignorada
   if (fresh) Object.keys(cache).forEach((k) => delete cache[k]);
   if (!cache[key]) {
-    data = null; $('eout').innerHTML = ''; $('emsg').textContent = 'Abrindo o rooming list…';
+    data = null; buttons(); $('eout').innerHTML = ''; $('emsg').textContent = 'Abrindo o rooming list…';
     try {
       const r = await api.estadaCall(from, until());
       if (id !== seq) return;
@@ -81,6 +104,7 @@ async function load(fresh) {
   }
   $('emsg').textContent = '';
   data = cache[key];
+  buttons();
   draw();
 }
 
@@ -92,6 +116,8 @@ export function openEstada(hash) {
     $('efrom').addEventListener('change', () => load());
     $('espan').addEventListener('change', () => load());
     $('eq').addEventListener('input', draw);
+    $('eprint').addEventListener('click', print);
+    $('exls').addEventListener('click', (e) => download(e.target));
     $('equick').addEventListener('click', (e) => {
       const b = e.target.closest('[data-d]'); if (!b) return;
       $('efrom').value = plus(iso(new Date()), Number(b.dataset.d)); load();

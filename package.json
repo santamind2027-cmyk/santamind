@@ -9,7 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.0"
+    "@supabase/supabase-js": "^2.49.0",
+    "write-excel-file": "^4.1.23"
   },
   "devDependencies": {
     "vite": "^6.0.0"
