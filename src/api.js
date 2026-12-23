@@ -254,3 +254,20 @@ export async function deleteCondition(id) {
   const { error } = await sb.from('card_conditions').delete().eq('id', id);
   if (error) throw condError(error);
 }
+
+// Tarefas agendadas dos agentes (sem IA) e a varredura de e-mail da pessoa, por tipo: { pagamentos, chegadas, email }.
+export async function loadTasks() {
+  const [tasks, mail] = await Promise.all([sb.from('agent_tasks').select('*'), sb.rpc('my_mail_task')]);
+  const error = tasks.error || mail.error;
+  if (error) throw new Error(error.message);
+  return Object.fromEntries([...tasks.data.map((t) => [t.kind, t]), ...mail.data.map((m) => ['email', m])]);
+}
+export async function saveTask(kind, { enabled, times, day }) {
+  const { error } = await sb.rpc('save_agent_task', { p_kind: kind, p_enabled: enabled, p_times: times, p_day: day });
+  if (error) throw new Error(error.message);
+}
+export async function seeTask(kind, run) {
+  const { error } = await sb.rpc('mark_task_seen', { p_kind: kind, p_run: run });
+  if (error) throw new Error(error.message);
+}
+export const runTask = (kind, day) => fnCall('tasks')('run', { kind, day });

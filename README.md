@@ -70,6 +70,17 @@ e **Preparar resposta com IA** (rascunho que a pessoa revisa e envia). Critério
 `mail_schedule`; o `pg_cron` roda `mail_schedule_tick()` a cada 5 minutos e chama a função `mail` com uma senha do cofre (`mail_cron_secret`).
 Por isso a função `mail` é publicada com `verify_jwt` desligado: ela confere o login ou essa senha por conta própria.
 
+## Tarefas agendadas dos agentes
+
+O quadro **Em andamento** (`src/tarefas.js`) mostra o que está rodando, as tarefas agendadas e, com um **!**, os resultados que a pessoa ainda não abriu. O **!** aparece também no cartão do agente.
+Em **Agendar tarefas**, cada pessoa liga as suas, escolhe os horários e se vale para as chegadas de hoje ou de amanhã. Nenhuma usa IA:
+
+- **Conferir reservas** (Reservas, só administradores): a mesma conferência da tela Pagamentos (`_shared/conferencia.js`, usado pela tela e pelo servidor).
+- **Gerar rooming list** (Estada): conta as chegadas do dia. Ao abrir, a lista é lida de novo na planilha, pronta para imprimir ou exportar.
+
+Os horários ficam em `agent_tasks`, que guarda só contagens. O `pg_cron` roda `agent_tasks_tick()` a cada 5 minutos e chama a função `tasks` com uma senha do cofre (`tasks_cron_secret`);
+por isso ela é publicada com `verify_jwt` desligado e confere o login ou essa senha por conta própria. A varredura de e-mail aparece no mesmo quadro, mas é configurada na tela E-mail.
+
 ## Disponibilidade no motor de reservas
 
 A aba **Disponibilidade** (`src/disponibilidade.js`, `supabase/functions/motor/`) mostra os quartos e as tarifas à venda no motor de reservas

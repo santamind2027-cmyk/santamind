@@ -75,12 +75,21 @@
     <svg id="scene" viewBox="0 0 1280 720" role="img" aria-label="Escritório com mesas à esquerda e área de jogos à direita"></svg>
     <div class="roster" id="roster"></div>
     <div class="feed">
-      <h3>Em andamento</h3>
+      <div class="feedhead"><h3>Em andamento</h3><button type="button" class="btn mini" id="tkOpen" hidden>Agendar tarefas</button></div>
       <ul id="feed"></ul>
     </div>
   </section>
   <div class="chat-back" id="chatBack" hidden></div>
   <div class="agmenu card" id="agMenu" role="dialog" aria-modal="true" aria-labelledby="amTitle" hidden></div>
+  <dialog class="card tkdialog" id="tkDialog" aria-labelledby="tkTitle">
+    <form id="tkForm">
+      <div class="feedhead"><h3 id="tkTitle">Agendar tarefas</h3><button type="button" class="btn mini" id="tkClose" aria-label="Fechar">✕</button></div>
+      <p class="help">Todos os dias, nos horários de Brasília que você escolher. Os horários e o aviso de resultado são só seus.</p>
+      <div id="tkList"></div>
+      <p class="help pwarn" id="tkMsg" role="alert"></p>
+      <button type="submit" class="btn pri" id="tkSave">Salvar</button>
+    </form>
+  </dialog>
   <aside class="card chat" id="chat" aria-label="Chat">
     <div class="chead" id="chead"></div>
     <div class="tabs" id="tabs" role="tablist"></div>

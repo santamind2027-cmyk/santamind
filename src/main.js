@@ -13,6 +13,7 @@ import { openDisponibilidade } from './disponibilidade.js';
 import { openConferencia } from './conferencia.js';
 import { GESTAO, openGestao } from './gestao.js';
 import { ESTADA, openEstada } from './estada.js';
+import { clearTasks, hasTasks, initTasks, loadTasks, mailOpened, menuItems, openTasks, pending, seeTask, taskRows } from './tarefas.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,6 +90,7 @@ function setState(id, state, task = '') {
   if (state === 'work' && moved) s.since = Date.now();
   s.talk = state === 'work';
   if (moved) place(a, true); else finish(a);
+  if (moved && state === 'play' && st.user && hasTasks(id)) loadTasks(); // pode ter terminado uma tarefa agendada
   render();
 }
 
@@ -115,11 +117,11 @@ function render() {
   $('roster').innerHTML = team.map((a) => {
     const s = st.agents[a.id].state;
     const badge = a.id === 'email' && st.unseen ? `<span class="mbadge" title="${st.unseen} e-mail(s) não lido(s)">✉ ${st.unseen > 99 ? '99+' : st.unseen}</span>` : '';
-    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Funções de ${esc(a.name)}">${avatar(a, 34)}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
+    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Funções de ${esc(a.name)}">${avatar(a, 34)}${!DEMO && pending(a.id) ? '<i class="bang" role="img" aria-label="Tem tarefa para ver" title="Tem tarefa para ver">!</i>' : ''}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
   }).join('');
-  $('feed').innerHTML = w.length
-    ? w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`).join('')
-    : '<li class="empty">Nenhuma tarefa em andamento. Os agentes estão em pausa.</li>';
+  const feed = [...w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`), ...(DEMO ? [] : taskRows())].join('')
+    || `<li class="empty">Nenhuma tarefa em andamento nem agendada.${DEMO ? '' : ' Clique em Agendar tarefas para escolher os horários.'}</li>`;
+  if ($('feed')._html !== feed) { $('feed').innerHTML = feed; $('feed')._html = feed; }
   const cur = st.sel === 'hub' ? HUB : AG.find((a) => a.id === st.sel);
   const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
   const direct = $('chat').classList.contains('direct');
@@ -175,6 +177,14 @@ async function checkMail() {
 addEventListener('mail-unseen', (e) => showUnseen(e.detail));
 setInterval(checkMail, 5 * 60 * 1000);
 
+/* ---------- tarefas agendadas ---------- */
+if (!DEMO) {
+  initTasks({ can, isAdmin: () => st.isAdmin, name: agentName, onChange: render, open: (screen, day) => { st.openDay = day; location.hash = screen; } });
+  const refresh = () => { if (st.user && !document.hidden) loadTasks(); };
+  setInterval(refresh, 60 * 1000);
+  document.addEventListener('visibilitychange', refresh);
+}
+
 /* ---------- conversa direta, nome e função ---------- */
 // Clicar no personagem abre a conversa só com ele, em destaque.
 /* ---------- menu de funções de cada agente ---------- */
@@ -196,8 +206,9 @@ function openMenu(id) {
   const opts = (FUNCS[id] || []).filter((f) => (f[3] !== 'admin' || st.isAdmin) && !DEMO);
   const item = (attrs, t, d) => `<li><${attrs}><b>${esc(t)}</b><small>${esc(d)}</small><span aria-hidden="true">›</span></${attrs.split(' ')[0]}></li>`;
   $('agMenu').innerHTML = `<div class="amhead">${avatar(a, 56)}<div><h3 id="amTitle">${esc(a.name)}</h3><small>${esc(a.role)}</small></div><button type="button" class="btn mini" data-m="close" aria-label="Fechar">✕</button></div>
-    <ul class="amlist">${opts.map(([h, t, d]) => item(`a href="#${h}" data-m="go"`, t, d)).join('')}
+    <ul class="amlist">${DEMO ? '' : menuItems(id).map((x) => item(`button type="button" class="new" data-m="see" data-kind="${x.kind}"`, `! ${x.title}`, x.text)).join('')}${opts.map(([h, t, d]) => item(`a href="#${h}" data-m="go"`, t, d)).join('')}
     ${item('button type="button" data-m="chat"', `Conversar com ${a.name}`, 'Peça ajuda em texto livre. Usa IA.')}
+    ${!DEMO && hasTasks(id) ? item('button type="button" data-m="tasks"', 'Agendar tarefas', 'Escolher os horários em que o agente trabalha sozinho.') : ''}
 </ul>
     ${a.sugs?.length ? `<p class="amq">Perguntas rápidas</p><div class="amsugs">${a.sugs.map((q) => `<button type="button" data-m="ask">${esc(q)}</button>`).join('')}</div>` : ''}`;
   $('agMenu').dataset.id = id;
@@ -346,14 +357,15 @@ function route() {
   $('goOffice').classList.toggle('here', h === 'escritorio');
   if (settings) { openSettings(); drawAgentSettings(); }
   if (drive) openDrive(st.isAdmin);
-  if (mail) openMail();
+  const day = st.openDay; st.openDay = null; // dia vindo de uma tarefa agendada
+  if (mail) { openMail(); mailOpened(); }
   if (cons) openConsulta();
   if (disp) openDisponibilidade();
   if (insta) openInsta();
   if (contr) openContrato(st.isAdmin, h === 'gestao-contratos' ? 'list' : 'form');
-  if (conf) openConferencia();
+  if (conf) openConferencia(day);
   if (gest) openGestao(h);
-  if (est) openEstada(h);
+  if (est) openEstada(h, day);
   if (!inApp || settings || drive || mail || cons || disp || insta || contr || conf || gest || est) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
@@ -376,6 +388,8 @@ async function enterApp(user) {
     rows.forEach(applyStatus);
     api.watchStatus(applyStatus);
     checkMail();
+    $('tkOpen').hidden = false;
+    loadTasks();
   }
   AG.forEach((a) => place(a, false));
   const h = location.hash.slice(1), adminOnly = h === 'configuracoes' || h === 'pagamentos';
@@ -397,6 +411,8 @@ $('agMenu').addEventListener('click', (e) => {
   const id = $('agMenu').dataset.id, m = t.dataset.m;
   if (m === 'close') return closeMenu();
   if (m === 'go') { $('agMenu').hidden = true; $('chatBack').hidden = true; document.body.classList.remove('modal'); return; }
+  if (m === 'see') { closeMenu(); return seeTask(t.dataset.kind); }
+  if (m === 'tasks') { closeMenu(); return openTasks(id); }
   if (m === 'chat') return openDirect(id);
   if (m === 'ask') { openDirect(id); $('q').value = t.textContent; $('q').focus(); }
 });
@@ -423,7 +439,7 @@ $('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'
 $('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
 $('allWork').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'work', 'Tarefa de demonstração'), i * 150)));
 $('allPlay').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'play'), i * 150)));
-$('logout').addEventListener('click', async () => { st.user = null; localStorage.removeItem('sm-access'); await api.signOut(); setAccess(null); st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
+$('logout').addEventListener('click', async () => { st.user = null; localStorage.removeItem('sm-access'); await api.signOut(); setAccess(null); clearTasks(); st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('lerr'); err.hidden = true;
@@ -480,5 +496,5 @@ setInterval(tick, 10000);
     if (saved && !['#configuracoes', '#pagamentos'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
     await enterApp(user).catch((e) => { console.error(e); if (!st.user) { location.hash = ''; route(); } });
   } else { if (location.hash !== '') location.hash = ''; route(); }
-  api.onSignedOut(() => { if (!st.user) return; st.user = null; setAccess(null); localStorage.removeItem('sm-access'); location.hash = ''; route(); });
+  api.onSignedOut(() => { if (!st.user) return; st.user = null; setAccess(null); clearTasks(); localStorage.removeItem('sm-access'); location.hash = ''; route(); });
 })();
