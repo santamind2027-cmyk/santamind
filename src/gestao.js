@@ -2,6 +2,7 @@
 // Não usa IA. As cartas são criadas e editadas aqui e gravadas na planilha; estornos e remarcações, só leitura.
 import * as api from './api.js';
 import { abrirCarta, cartaFalta } from './carta.js';
+import { caixas, juntar, limpar, marcadas, separar } from './condicoes.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,12 +61,16 @@ const FIELDS = ['emissao', 'numero', 'hospede', 'cpf', 'validade', 'valor', 'che
 const target = (c) => ({ aba: c.aba, linha: c.linha, antes: Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ''])) });
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const MARKED = /(^|\|)\s*(CANCELADA|UTILIZADA) em \d/; // marca feita pelo hub, que dá para desfazer
+let conds = []; // condições de uso cadastradas: { id, text }
 let editing = null; // carta aberta no formulário; null é uma carta nova
 
 function openCard(c) {
   editing = c;
   const f = $('gcard'), v = c ? target(c).antes : { numero: cache.cartas.proximo, emissao: today(), validade: '1 ano' };
   FIELDS.forEach((k) => { f.elements[k].value = v[k] ?? ''; });
+  const { escolhidas, resto } = separar(v.obs);
+  f.elements.obs.value = resto;
+  caixas(document, $('gcardConds'), conds.map((x) => x.text), escolhidas);
   $('gcardTitle').textContent = c ? `Editar a carta ${c.numero || 'sem número'} de ${c.hospede}` : 'Nova carta de crédito';
   $('gcardMsg').textContent = ''; f.hidden = false;
   f.scrollIntoView({ block: 'nearest' }); f.elements.hospede.focus();
@@ -76,6 +81,10 @@ async function saveCard(e) {
   e.preventDefault();
   const f = e.target, b = e.submitter || f.querySelector('[type=submit]'), was = editing;
   const carta = Object.fromEntries(FIELDS.map((k) => [k, f.elements[k].value.trim()]));
+  // Sem mudança nas condições nem na observação, o texto da planilha fica exatamente como estava.
+  const antes = separar(was?.obs), escolhidas = marcadas($('gcardConds'));
+  carta.obs = was && carta.obs === antes.resto && [...escolhidas].sort().join(';') === [...antes.escolhidas].sort().join(';') ? was.obs : juntar(escolhidas, carta.obs);
+  if (carta.obs.length > 1000) { $('gcardMsg').textContent = 'As condições e a observação juntas passam de 1.000 letras. Encurte a observação.'; return; }
   b.disabled = true; $('gcardMsg').textContent = '';
   try {
     cache.cartas = await api.saveCard(carta, was ? target(was) : null);
@@ -88,29 +97,54 @@ async function saveCard(e) {
 async function markCard(c, marca, b) {
   const who = `a carta ${c.numero || 'sem número'} de ${c.hospede}`;
   let why = '';
-  if (marca === 'cancelada') {
-    why = prompt(`Cancelar ${who}?\nEla continua na planilha, marcada como cancelada, e pode ser reativada.\n\nMotivo (opcional):`);
+  if (marca === 'cancelada' && c.situacao === 'cancelada') { // cancelada antes, só marcada na planilha
+    if (!confirm(`Tirar ${who} da planilha do Drive?\nEla fica guardada aqui no hub, em Canceladas, de onde pode ser reativada.`)) return;
+    why = c.obs.match(/CANCELADA em [\d/]+: ([^|]*)/)?.[1] ?? '';
+  } else if (marca === 'cancelada') {
+    why = prompt(`Cancelar ${who}?\nEla sai da planilha do Drive e fica guardada aqui no hub, em Canceladas, de onde pode ser reativada.\n\nMotivo (opcional):`);
     if (why === null) return;
   } else if (!confirm(marca === 'utilizada' ? `Marcar ${who} como utilizada?` : `Reativar ${who}?`)) return;
   b.disabled = true; $('gmsg').textContent = 'Gravando na planilha…';
   try {
-    cache.cartas = await api.markCard(target(c), marca, why.trim());
+    cache.cartas = await (c.guardada ? api.restoreCard(c.guardada) : api.markCard(target(c), marca, why.trim()));
     closeCard();
-    if (cur === 'cartas') { $('gmsg').textContent = `Pronto: ${who} foi ${marca === 'reativar' ? 'reativada' : `marcada como ${marca}`}.`; draw(); }
+    if (cur === 'cartas') { $('gmsg').textContent = `Pronto: ${who} foi ${marca === 'reativar' ? 'reativada e voltou para a planilha' : marca === 'cancelada' ? 'cancelada e saiu da planilha' : 'marcada como utilizada'}.`; draw(); }
   } catch (x) { if (cur === 'cartas') $('gmsg').textContent = x.message; b.disabled = false; }
 }
 
 function printCard(c) {
   const falta = cartaFalta(c);
   if (falta.length) $('gmsg').textContent = `Para gerar a carta de ${c.hospede}, preencha na planilha: ${falta.join(', ')}.`;
-  else $('gmsg').textContent = abrirCarta(c) ? '' : 'O navegador bloqueou a janela. Libere pop-ups para o hub e tente de novo.';
+  else $('gmsg').textContent = abrirCarta(c, conds.map((x) => x.text)) ? '' : 'O navegador bloqueou a janela. Libere pop-ups para o hub e tente de novo.';
+}
+
+// Lista de condições de uso, que toda a equipe pode mudar.
+async function loadConds() {
+  try { conds = await api.loadConditions(); $('gcondMsg').textContent = ''; } catch (e) { $('gcondMsg').textContent = e.message; }
+  $('gcondList').innerHTML = conds.map((x) => `<li><span>${esc(x.text)}</span><button type="button" class="btn mini" data-cond="edit" data-id="${x.id}">Editar</button><button type="button" class="btn mini kdanger" data-cond="del" data-id="${x.id}">Excluir</button></li>`).join('') || '<li>Nenhuma condição cadastrada.</li>';
+}
+async function changeCond(run, done) {
+  try { await run(); await loadConds(); $('gcondMsg').textContent ||= done; return true; } catch (e) { $('gcondMsg').textContent = e.message; return false; }
+}
+async function addCond(e) {
+  e.preventDefault();
+  const text = limpar($('gcondNew').value);
+  if (await changeCond(() => api.saveCondition(null, text), 'Condição cadastrada.')) $('gcondNew').value = '';
+}
+function condAction(b) {
+  const x = conds.find((c) => String(c.id) === b.dataset.id);
+  if (b.dataset.cond === 'edit') {
+    const text = limpar(prompt('Texto da condição (as cartas já salvas não mudam):', x.text) ?? '');
+    if (text && text !== x.text) changeCond(() => api.saveCondition(x.id, text), 'Condição alterada.');
+  } else if (confirm(`Excluir “${x.text}” da lista?\nAs cartas já salvas com ela não mudam.`)) changeCond(() => api.deleteCondition(x.id), 'Condição excluída.');
 }
 
 function cardActions(c, i, canEdit) {
   const btn = (a, t, cls = '') => `<button type="button" class="btn mini${cls}" data-act="${a}" data-i="${i}">${t}</button>`;
   const done = c.situacao === 'utilizada' || c.situacao === 'cancelada';
+  if (c.guardada && canEdit) return `<td class="gacts">${btn('print', 'Gerar carta')}${btn('reativar', 'Reativar')}</td>`;
   if (!canEdit) return `<td class="gacts">${btn('print', 'Gerar carta')}</td>`;
-  return `<td class="gacts">${btn('print', 'Gerar carta')}${btn('edit', 'Editar')}${done ? (MARKED.test(c.obs) ? btn('reativar', 'Reativar') : '') : btn('utilizada', 'Utilizada') + btn('cancelada', 'Cancelar', ' kdanger')}</td>`;
+  return `<td class="gacts">${btn('print', 'Gerar carta')}${btn('edit', 'Editar')}${done ? (MARKED.test(c.obs) ? btn('reativar', 'Reativar') : '') + (c.situacao === 'cancelada' ? btn('cancelada', 'Tirar da planilha', ' kdanger') : '') : btn('utilizada', 'Utilizada') + btn('cancelada', 'Cancelar', ' kdanger')}</td>`;
 }
 
 function drawCards(d) {
@@ -197,6 +231,8 @@ export function openGestao(hash) {
     $('gq').addEventListener('input', draw);
     $('gcard').addEventListener('submit', saveCard);
     $('gcardOff').addEventListener('click', closeCard);
+    $('gcondForm').addEventListener('submit', addCond);
+    $('gcondList').addEventListener('click', (e) => { const b = e.target.closest('[data-cond]'); if (b) condAction(b); });
     $('gout').addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const c = cache.cartas.cartas[b.dataset.i], a = b.dataset.act;
@@ -209,6 +245,7 @@ export function openGestao(hash) {
   const g = GESTAO[hash];
   $('gtitle').textContent = g.title; $('gdesc').textContent = g.desc; $('gq').placeholder = g.find;
   $('gtabs').innerHTML = Object.entries(GESTAO).map(([h, x]) => `<a href="#${h}"${h === hash ? ' class="on" aria-current="page"' : ''}>${x.title}</a>`).join('');
+  $('gconds').hidden = hash !== 'cartas'; if (hash === 'cartas') loadConds();
   $('groom').hidden = !g.note; $('gnote').textContent = g.note || '';
   load();
 }

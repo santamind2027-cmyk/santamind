@@ -168,6 +168,7 @@ export const gestaoCall = (kind, payload = {}) => driveCall('gestao', { kind, ..
 
 // Cartas de crédito: grava na planilha e devolve a lista já relida. Sem "alvo", cria uma carta.
 export const saveCard = (carta, alvo) => driveCall('cartas.salvar', { carta, alvo });
+export const restoreCard = (id) => driveCall('cartas.reativar', { id });
 export const markCard = (alvo, marca, motivo) => driveCall('cartas.marcar', { alvo, marca, motivo });
 
 // Contratos de grupo e dados do hotel para o papel timbrado.
@@ -229,4 +230,20 @@ export async function createPmsKey() {
   const { data, error } = await sb.rpc('pms_key_create');
   if (error) throw new Error(error.message);
   return data;
+}
+
+// Condições de uso das cartas de crédito, cadastradas pela equipe.
+const condError = (e) => new Error(e.code === '23505' ? 'Essa condição já está cadastrada.' : e.code === '23514' ? 'Escreva a condição com 3 a 200 letras.' : e.message);
+export async function loadConditions() {
+  const { data, error } = await sb.from('card_conditions').select('id, text').order('id');
+  if (error) throw condError(error);
+  return data;
+}
+export async function saveCondition(id, text) {
+  const { error } = await (id ? sb.from('card_conditions').update({ text }).eq('id', id) : sb.from('card_conditions').insert({ text }));
+  if (error) throw condError(error);
+}
+export async function deleteCondition(id) {
+  const { error } = await sb.from('card_conditions').delete().eq('id', id);
+  if (error) throw condError(error);
 }

@@ -151,10 +151,21 @@
         <label>Check-in agendado<input name="checkin" type="date"></label>
         <label>Número do slip<input name="slip" maxlength="40"></label>
       </div>
+      <fieldset class="gpick"><legend>Condições de uso</legend><div id="gcardConds"></div></fieldset>
       <label>Observação<textarea name="obs" rows="2" maxlength="1000"></textarea></label>
       <p id="gcardMsg" class="help pwarn" role="alert"></p>
       <div class="brow"><button class="btn pri" type="submit">Salvar na planilha</button><button class="btn" type="button" id="gcardOff">Fechar</button></div>
     </form>
+    <details id="gconds" class="psetup gconds" hidden>
+      <summary>Condições de uso cadastradas</summary>
+      <p class="help">Escolha estas condições ao criar, editar ou gerar uma carta. Elas saem em letras pequenas no documento.</p>
+      <form id="gcondForm" class="cform">
+        <label class="cgrow">Nova condição<input id="gcondNew" maxlength="200" required placeholder="Não válida para alta temporada"></label>
+        <div class="brow"><button class="btn" type="submit">Cadastrar</button></div>
+      </form>
+      <p id="gcondMsg" class="help" aria-live="polite"></p>
+      <ul id="gcondList"></ul>
+    </details>
     <div id="gout"></div>
     <details id="groom" class="psetup" hidden>
       <summary>Conferir com o rooming list</summary>

@@ -425,6 +425,9 @@ body.modal{overflow:hidden}
 .gcard textarea{font:inherit;font-weight:400;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--navy);color:var(--white);resize:vertical}
 #gestaoView .cstats{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .gacts{min-width:200px}.gacts .btn{margin:0 4px 4px 0;white-space:nowrap}
+.gpick{border:0;margin:0 0 12px;padding:0}.gpick legend{padding:0;font-weight:600;margin-bottom:4px}.gpick>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 16px}
+.gpick label{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:36px;margin:0;font-weight:400}.gpick input{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--lime)}
+.gconds{margin:0 0 20px}.gconds ul{list-style:none;margin:0;padding:0}.gconds li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.gconds li span{flex:1 1 240px}
 .gtop{display:flex;justify-content:space-between;align-items:start;gap:16px;flex-wrap:wrap}.gtop .help{flex:1 1 320px}
 .kst.warn{background:rgba(240,132,22,.18);color:#ffb871}.kst.mute{background:rgba(255,255,255,.08);color:var(--muted)}
 .kst{white-space:nowrap}
