@@ -5,6 +5,7 @@
 // Listar, buscar e a IA não alteram a caixa (somente leitura). Abrir uma mensagem marca como lida; responder marca como lida e respondida.
 // Responder: a pessoa escreve e envia pela própria conta (SMTP, porta 465); a cópia vai para Enviados.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { ImapFlow } from "npm:imapflow@1";
 import PostalMime from "npm:postal-mime@2";
 import nodemailer from "npm:nodemailer@6";
@@ -224,8 +225,8 @@ async function runScan(owner: string, cfg: Cfg, pass: string): Promise<ScanResul
 async function fromCron(given: string, owner: unknown) {
   const { data: secret } = await admin.rpc("secret_get", { p_name: "mail_cron_secret" });
   if (!secret || given !== secret || typeof owner !== "string") return json({ error: "Não autorizado." }, 401);
-  const { data: profile } = await admin.from("profiles").select("active").eq("id", owner).maybeSingle();
-  const cfg = profile?.active ? await getCfg(owner) : null, pass = cfg ? await getPw(owner) : null;
+  const { data: profile } = await admin.from("profiles").select("active, role, agents").eq("id", owner).maybeSingle();
+  const cfg = profile?.active && canUse(profile, "email") ? await getCfg(owner) : null, pass = cfg ? await getPw(owner) : null;
   if (!cfg || !pass) return json({ skipped: true });
   // deno-lint-ignore no-explicit-any
   (globalThis as any).EdgeRuntime.waitUntil(runScan(owner, cfg, pass).catch((e) => console.error("cron", e)));
@@ -333,8 +334,9 @@ Deno.serve(async (req) => {
   const { data: auth } = await admin.auth.getUser(token);
   if (!auth?.user) return json({ error: "Faça login." }, 401);
   const uid = auth.user.id;
-  const { data: profile } = await admin.from("profiles").select("active").eq("id", uid).maybeSingle();
+  const { data: profile } = await admin.from("profiles").select("active, role, agents").eq("id", uid).maybeSingle();
   if (profile && !profile.active) return json({ error: "Seu acesso está desativado." }, 403);
+  if (!canUse(profile, "email")) return json({ error: NOT_ALLOWED }, 403);
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   try {

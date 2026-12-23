@@ -2,6 +2,7 @@
 // Sem IA. Lê posts e comentários e publica respostas escritas pela equipe (o agente não responde sozinho). O token fica no cofre; só administradores conectam ou trocam a conta.
 // Tokens de longa duração valem 60 dias: a função renova sozinha quando o token tem mais de 7 dias.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -79,8 +80,9 @@ Deno.serve(async (req) => {
   const jwt = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
   const { data: auth } = await admin.auth.getUser(jwt);
   if (!auth?.user) return json({ error: "Faça login." }, 401);
-  const { data: me } = await admin.from("profiles").select("role, active").eq("id", auth.user.id).maybeSingle();
+  const { data: me } = await admin.from("profiles").select("role, active, agents").eq("id", auth.user.id).maybeSingle();
   if (me && !me.active) return json({ error: "Seu acesso está desativado." }, 403);
+  if (!canUse(me, "social")) return json({ error: NOT_ALLOWED }, 403);
   const isAdmin = me?.role === "admin";
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;

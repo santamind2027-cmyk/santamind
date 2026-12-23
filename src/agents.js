@@ -36,7 +36,7 @@ export const HUB = {
   sugs: ['Quero orçamento para um grupo de 30 pessoas', 'Responda um comentário no Instagram', 'Como explicar o Day Use para um cliente?'],
 };
 
-// Usado só no modo demonstração (sem Supabase configurado).
+// Assunto → agente: modo demonstração (sem Supabase) e filtro das sugestões da central.
 export const DEMO_ROUTE = [
   [/estorn|remarca|cartas? de cr[eé]dito/i, 'gestao'],
   [/pag|reserv|extrat|pix/i, 'reservas'], [/grupo|orçament|evento|casament|retiro/i, 'grupos'],
