@@ -54,6 +54,7 @@
     <a class="btn lnk" id="goContrato" href="#contratos">Contratos</a>
     <a class="btn lnk" id="goConf" href="#pagamentos" hidden>Pagamentos</a>
     <a class="btn lnk" id="goGestao" href="#cartas">Gerenciamento</a>
+    <a class="btn lnk" id="goEstada" href="#chegadas">Estada</a>
     <a class="btn lnk" id="goDrive" href="#drive">Drive</a>
     <a class="btn lnk" id="goSettings" href="#configuracoes" hidden>Configurações</a>
     <button class="btn" id="logout" type="button">Sair</button>
@@ -147,6 +148,21 @@
   </div>
 </section>
 
+<section id="estadaView" class="settings" hidden aria-label="Estada">
+  <div class="shead"><h2 id="etitle"></h2><p id="edesc"></p></div>
+  <div class="spanel">
+    <nav class="ktabs" id="etabs" aria-label="Funções da estada"></nav>
+    <form id="eform" class="cform">
+      <label><span id="efromLabel">Dia</span><input id="efrom" type="date" required></label>
+      <label id="espanBox">Período<select id="espan"><option value="7">7 dias</option><option value="14">14 dias</option><option value="31">31 dias</option></select></label>
+      <label class="cgrow">Buscar na lista<input id="eq" type="search" placeholder="Hóspede, apto, recibo ou observação"></label>
+      <div class="brow"><button class="btn pri" type="submit">Atualizar</button></div>
+    </form>
+    <div id="equick" class="brow cquick"><button class="btn mini" type="button" data-d="0">Hoje</button><button class="btn mini" type="button" data-d="1">Amanhã</button><button class="btn mini" type="button" data-d="2">Depois de amanhã</button></div>
+    <p id="emsg" class="help" aria-live="polite"></p>
+    <div id="eout"></div>
+  </div>
+</section>
 <section id="gestaoView" class="settings" hidden aria-label="Gerenciamento">
   <div class="shead"><h2 id="gtitle"></h2><p id="gdesc"></p></div>
   <div class="spanel">

@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { AGENT_IDS, canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { AIError, type Cred, FALLBACK_CHOICE, isClaude, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
-import { driveContext, DriveError, gestaoContext } from "../_shared/drive.ts";
+import { driveContext, DriveError, estadaContext, gestaoContext } from "../_shared/drive.ts";
 
 const HISTORY_LIMIT = 12; // mensagens anteriores enviadas à IA (menos histórico = menos custo)
 
@@ -48,6 +48,7 @@ const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[
 // Sem palavra clara, a própria Santa Mind responde.
 const ROUTES: [string, RegExp][] = [
   ["gestao", /estorn|remarca|cartas? de cr[eé]dito/],
+  ["estada", /\bbolos?\b|ornamenta|decora[cç][aãoõ]|\bchegadas?\b|quem chega|lua de mel/],
   ["dayuse", /day ?use|diária de dia|piscina|vagas? (de )?hoje/],
   ["grupos", /grupo|evento|casamento|retiro|excurs|or[cç]amento|confraterniza|rooming/],
   ["reservas", /reserva|check-?in|check-?out|pms|pagamento|extrato|pix|boleto|tarif/],
@@ -88,7 +89,7 @@ function systemFor(agentId: string, agents: Agent[]): string {
     who = `Seu nome é ${name}. Você é o agente de ${a?.role ?? agentId} da Santa Mind. Apresente-se pelo seu nome quando fizer sentido.`;
   }
   const extra = a?.instructions?.trim() ? `\n\nSua função e instruções (definidas pela equipe):\n${a.instructions.trim()}` : "";
-  return `${BASE}\n\n${agentId === "docs" || agentId === "gestao" ? "" : NO_DATA + "\n\n"}${who}${extra}`;
+  return `${BASE}\n\n${["docs", "gestao", "estada"].includes(agentId) ? "" : NO_DATA + "\n\n"}${who}${extra}`;
 }
 
 // Ordem de tentativa quando a chave (ex.: serviço intermediário) não libera o modelo escolhido.
@@ -164,6 +165,19 @@ async function gestaoPrompt(text: string): Promise<string> {
     console.error("gestao", e);
     const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
     return head + `A leitura das planilhas falhou agora: ${why} Explique isso à pessoa e não invente dados.`;
+  }
+}
+
+// Para o agente de Estada: chegadas, bolos e ornamentações, lidos agora do rooming list.
+async function estadaPrompt(text: string): Promise<string> {
+  const head = "\n\n# Rooming list do hotel\n";
+  try {
+    return head + "Você só LÊ o rooming list; não altera nada nele. Os totais já foram contados pelo sistema: use esses números, não reconte. " +
+      "Use só estes dados, cite o arquivo de origem e avise quando o dia ou o horário não estiver anotado. Se a informação não estiver aqui, diga isso e peça um dia. Não invente hóspedes, sabores ou horários.\n\n" + await estadaContext(admin, text);
+  } catch (e) {
+    console.error("estada", e);
+    const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
+    return head + `A leitura do rooming list falhou agora: ${why} Explique isso à pessoa e não invente dados.`;
   }
 }
 
@@ -247,6 +261,7 @@ Deno.serve(async (req) => {
 
         let system = systemFor(agentId, agents.filter((a) => a.id === "hub" || canUse(profile, a.id))) + nowLine();
         if (agentId === "docs") system += await docsContext(text);
+        if (agentId === "estada") system += await estadaPrompt(text);
         if (agentId === "gestao") system += await gestaoPrompt(text);
         const result = await streamWithRetry(ai, choice, key, system,
           history, (t) => { answer += t; send({ type: "delta", text: t }); });

@@ -3,7 +3,8 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, parseCards, parseTable, tablesText, workbookGrids } from "./gestao.ts";
-import { answerRooming, datedRooms, parseRooming, queryRooming } from "./rooming.ts";
+import { estada, estadaText } from "./estada.ts";
+import { answerRooming, datedRooms, type LooseRow, parseRooming, queryRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
@@ -303,27 +304,63 @@ export async function roomingLookup(admin: SupabaseClient, opts: { date?: string
   return { arquivo: { nome: file.name, link: file.webViewLink ?? null, onde: where }, mes: m, ano: y, ...queryRooming(rooms, m, day, opts.q ?? "") };
 }
 
+// Abre o rooming list de cada mês do intervalo. Meses contados desde o ano 0 (ano * 12 + mês - 1).
+async function roomingMonths(admin: SupabaseClient, first: number, last: number) {
+  const token = await driveToken(admin);
+  const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
+  const root = (g?.value as { folder_id?: string } | undefined)?.folder_id;
+  const months = Array.from({ length: last - first + 1 }, (_, i) => ({ y: Math.floor((first + i) / 12), m: (first + i) % 12 + 1 }));
+  return await Promise.all(months.map(async ({ y, m }) => {
+    const label = `${MONTHS[m - 1].toLowerCase().replace("marco", "março")} de ${y}`;
+    const { file } = await monthFile(token, root, m, y);
+    const loose: LooseRow[] = [];
+    // Sem a pasta do ano, a busca pode achar o mesmo mês de outro ano: não serve.
+    const named = file?.name.match(/20\d\d/)?.[0];
+    if (!file || (named && +named !== y)) return { label, y, m, file: null, rooms: [], loose };
+    const wb = await workbook(token, file);
+    const rooms = wb ? parseRooming(wb, loose) : null;
+    if (!rooms) throw new DriveError(`O arquivo "${file.name}" não parece um rooming list (não achei as colunas Cliente e Apto).`);
+    return { label, y, m, file, rooms, loose };
+  }));
+}
+
+// Agente de Estada (sem IA): chegadas, bolos e ornamentações do período, de até 31 dias.
+export async function estadaLookup(admin: SupabaseClient, from: string, to: string) {
+  const days = (Date.parse(to) - Date.parse(from)) / 86400000;
+  if (![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || !(days >= 0)) throw new DriveError("Escolha um dia válido.");
+  if (days > 30) throw new DriveError("Escolha um período de até 31 dias.");
+  const month = (d: string) => +d.slice(0, 4) * 12 + +d.slice(5, 7) - 1;
+  // No começo do mês, quem chegou antes da virada só está no arquivo do mês anterior.
+  const start = month(from), read = await roomingMonths(admin, +from.slice(8) <= 10 ? start - 1 : start, month(to));
+  const asked = read.filter((r) => r.y * 12 + r.m - 1 >= start), missing = asked.filter((r) => !r.file).map((r) => r.label);
+  if (missing.length === asked.length) throw new DriveError(`Não encontrei o rooming list de ${missing.join(" nem de ")}.`);
+  return {
+    arquivos: asked.filter((r) => r.file).map((r) => ({ nome: r.file!.name, link: r.file!.webViewLink ?? null })), faltando: missing,
+    ...estada(read, from, to),
+  };
+}
+
+// Contexto da conversa com o agente de Estada: os dias citados (ou hoje) e a semana a partir deles.
+export async function estadaContext(admin: SupabaseClient, message: string): Promise<string> {
+  const iso = (x: Day) => new Date(Date.UTC(x.y, x.m - 1, x.d)).toISOString().slice(0, 10);
+  const today = todaySP(), said = datesIn(message, today).map(iso).sort();
+  const days = said.length ? [...new Set(said)] : [iso(today)];
+  const plus = (d: string, n: number) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+  const next = /(proxima semana|semana que vem)/.test(strip(message.toLowerCase()));
+  const from = days[0], limit = plus(from, 30), week = plus(from, next ? 13 : 6), last = days[days.length - 1];
+  const to = last > limit ? limit : last > week ? last : week;
+  const r = await estadaLookup(admin, from, to);
+  return `Arquivo(s): ${r.arquivos.map((f) => `"${f.nome}" (${f.link ?? ""})`).join(", ")}.` +
+    `${r.faltando.length ? ` Sem rooming list no Drive: ${r.faltando.join(", ")}.` : ""}\n\n${estadaText(r, days.filter((d) => d <= to), from, to)}`;
+}
+
 // Conferência de pagamentos (sem IA): todas as reservas dos meses que o período toca.
 export async function roomingPeriod(admin: SupabaseClient, from: string, to: string) {
   const a = from.match(/^(\d{4})-(\d{2})-\d{2}$/), b = to.match(/^(\d{4})-(\d{2})-\d{2}$/);
   if (!a || !b || to < from) throw new DriveError("Período inválido: a saída precisa ser depois da chegada.");
   const first = +a[1] * 12 + +a[2] - 1, last = +b[1] * 12 + +b[2] - 1;
   if (last - first > 2) throw new DriveError("Escolha um período de até 3 meses.");
-  const token = await driveToken(admin);
-  const { data: g } = await admin.from("settings").select("value").eq("key", "google").maybeSingle();
-  const root = (g?.value as { folder_id?: string } | undefined)?.folder_id;
-  const months = Array.from({ length: last - first + 1 }, (_, i) => ({ y: Math.floor((first + i) / 12), m: (first + i) % 12 + 1 }));
-  const read = await Promise.all(months.map(async ({ y, m }) => {
-    const label = `${MONTHS[m - 1].toLowerCase().replace("marco", "março")} de ${y}`;
-    const { file } = await monthFile(token, root, m, y);
-    // Sem a pasta do ano, a busca pode achar o mesmo mês de outro ano: não serve para conferir.
-    const named = file?.name.match(/20\d\d/)?.[0];
-    if (!file || (named && +named !== y)) return { label, file: null, rooms: [] };
-    const wb = await workbook(token, file);
-    const rooms = wb ? parseRooming(wb) : null;
-    if (!rooms) throw new DriveError(`O arquivo "${file.name}" não parece um rooming list (não achei as colunas Cliente e Apto).`);
-    return { label, file: file.name, rooms: datedRooms(rooms, m, y) };
-  }));
+  const read = (await roomingMonths(admin, first, last)).map((r) => ({ label: r.label, file: r.file?.name ?? null, rooms: datedRooms(r.rooms, r.m, r.y) }));
   if (read.every((x) => !x.file)) throw new DriveError(`Não encontrei o rooming list de ${read.map((x) => x.label).join(" nem de ")}.`);
   // Quem vira o mês pode estar nos dois arquivos: fica uma vez só, com os valores do primeiro que tiver.
   const seen = new Map<string, (typeof read)[number]["rooms"][number]>();

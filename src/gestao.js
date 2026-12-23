@@ -51,7 +51,7 @@ function toNumber(v) {
   const n = Number((m ? m[1] : t).replace(/[.,]/g, '') + (m ? `.${m[2]}` : ''));
   return /^\s*[-(]|R\$\s*-/.test(v) ? -n : n;
 }
-const cash = (v) => { const n = toNumber(v); return n == null ? esc(v) : brl(n); };
+export const cash = (v) => { const n = toNumber(v); return n == null ? esc(v) : brl(n); };
 const link = (f) => (f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener">${esc(f.nome)}</a>` : esc(f.nome));
 const match = (text) => fold($('gq').value).split(/\s+/).filter(Boolean).every((t) => fold(text).includes(t));
 const digits = (s) => String(s ?? '').replace(/\D/g, '');
