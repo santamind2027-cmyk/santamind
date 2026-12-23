@@ -166,6 +166,15 @@ code{background:var(--navy);padding:2px 6px;border-radius:6px;font-size:13px;ove
 .utable select{min-height:36px;font-size:14px;padding:4px 8px}
 .pwf{display:flex;gap:6px}.pwf input{min-height:36px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--navy);color:#fff;width:140px}
 .sform>.btn{justify-self:start}
+.spanel .scroll{overflow-x:auto}
+/* a escolha de agentes fica na largura da tela, mesmo com a tabela rolando para o lado */
+.agrow{position:sticky;left:8px;width:min(100cqw - 16px,900px)}.spanel .scroll{container-type:inline-size}
+.agcell span{display:block;max-width:26ch}.agcell .btn{margin-top:4px}
+.agpickf{border:0;padding:0;margin:0;min-width:0}.agpickf legend,.agpick legend{font-size:13px;font-weight:700;padding:0;margin-bottom:8px}
+.agpick{border:0;padding:0;margin:0 0 12px;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.agpick .chk,.sform .agpick .chk{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:600;cursor:pointer}
+.agpick .chk.all{grid-column:1/-1}.agpick .chk input{flex:none;width:18px;height:18px;min-height:auto}
+.agpick .chk small{display:block;color:var(--muted);font-size:12px;font-weight:400}
 .provs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
 .prov{background:var(--navy);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;align-content:start}
 .prov h4{margin:0;font-size:16px}

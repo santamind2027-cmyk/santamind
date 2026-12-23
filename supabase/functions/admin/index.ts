@@ -3,6 +3,7 @@
 // Segredos (chave da Claude, senha do webmail, segredo do Google) vão para o cofre e nunca voltam ao navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ImapFlow } from "npm:imapflow@1";
+import { cleanAgents } from "../_shared/access.ts";
 import { AIError, cleanBaseURL, type Cred, KEY_NAME, LABEL, listModels, type ModelChoice, pickDefaultModel, type Provider, PROVIDERS } from "../_shared/ai.ts";
 import { DriveError, driveToken, folderIdFrom, folderInfo } from "../_shared/drive.ts";
 
@@ -93,7 +94,8 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
       if (password.length < 8) throw new UserError("A senha precisa ter pelo menos 8 caracteres.");
       const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
       if (error) throw new UserError(/already/i.test(error.message) ? "Já existe um usuário com esse email." : error.message);
-      await admin.from("profiles").update({ role, name: name || null }).eq("id", data.user.id);
+      const { error: perr } = await admin.from("profiles").update({ role, name: name || null, agents: cleanAgents(body.agents) }).eq("id", data.user.id);
+      if (perr) throw perr;
       return { ok: true };
     }
     case "users.update": {
@@ -101,6 +103,7 @@ async function handle(body: Body, me: { id: string; role: string }, origin: stri
       const patch: Record<string, unknown> = {};
       if (body.role === "admin" || body.role === "equipe") patch.role = body.role;
       if (typeof body.active === "boolean") patch.active = body.active;
+      if ("agents" in body) patch.agents = cleanAgents(body.agents); // null = todos
       if (typeof body.name === "string") patch.name = str(body.name, 120) || null;
       if (id === me.id && (patch.role === "equipe" || patch.active === false)) {
         throw new UserError("Você não pode tirar o seu próprio acesso de administrador.");
@@ -281,7 +284,7 @@ Deno.serve(async (req) => {
   const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
   const { data: auth } = await admin.auth.getUser(token);
   if (!auth?.user) return json({ error: "Faça login." }, 401);
-  const { data: profile } = await admin.from("profiles").select("id, email, name, role, active").eq("id", auth.user.id).maybeSingle();
+  const { data: profile } = await admin.from("profiles").select("id, email, name, role, active, agents").eq("id", auth.user.id).maybeSingle();
   if (!profile?.active) return json({ error: "Seu acesso está desativado." }, 403);
 
   const body = (await req.json().catch(() => ({}))) as Body;
