@@ -1,7 +1,8 @@
 // Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
-// Não chama nenhuma IA, então não gasta crédito. Qualquer pessoa ativa da equipe pode usar.
+// Não chama nenhuma IA, então não gasta crédito. Cada parte exige um agente liberado para a pessoa.
 // Só lê, menos em "cartas.salvar", "cartas.marcar" e "cartas.reativar", que gravam na planilha de cartas de crédito.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { CARD_FIELDS, type CardForm, type Mark } from "../_shared/gestao.ts";
 import { browse, type CardTarget, DriveError, gestaoLookup, type GestaoKind, gestaoRooming, restoreCard, roomingLookup, roomingPeriod, saveCard, search } from "../_shared/drive.ts";
 
@@ -31,10 +32,15 @@ Deno.serve(async (req) => {
   const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
   const { data: auth } = await admin.auth.getUser(token);
   if (!auth?.user) return json({ error: "Faça login." }, 401);
-  const { data: profile } = await admin.from("profiles").select("active").eq("id", auth.user.id).maybeSingle();
+  const { data: profile } = await admin.from("profiles").select("active, role, agents").eq("id", auth.user.id).maybeSingle();
   if (profile && !profile.active) return json({ error: "Seu acesso está desativado." }, 403);
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const action = String(body.action ?? "");
+  // Qual agente dá acesso a cada parte: consulta do rooming list, conferência, planilhas ou o Drive em si.
+  const need = action === "rooming" ? ["dayuse", "reservas", "docs"] : action === "rooming.period" ? ["reservas"]
+    : action === "gestao" || action.startsWith("cartas.") ? ["gestao"] : ["docs"];
+  if (!canUse(profile, ...need)) return json({ error: NOT_ALLOWED }, 403);
   try {
     if (body.action === "rooming") {
       return json(await roomingLookup(admin, { date: str(body.date, 10), month: Number(body.month) || undefined, year: Number(body.year) || undefined, q: str(body.q, 100) }));

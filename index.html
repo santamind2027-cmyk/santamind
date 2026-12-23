@@ -400,7 +400,7 @@
 
       <section data-p="users">
         <h3>Usuários da equipe</h3>
-        <div class="scroll"><table class="utable"><thead><tr><th>Nome</th><th>Email</th><th>Papel</th><th>Acesso</th><th>Último login</th><th></th></tr></thead><tbody id="ubody"></tbody></table></div>
+        <div class="scroll"><table class="utable"><thead><tr><th>Nome</th><th>Email</th><th>Papel</th><th>Agentes</th><th>Acesso</th><th>Último login</th><th></th></tr></thead><tbody id="ubody"></tbody></table></div>
         <form id="uform" class="sform">
           <h4>Novo usuário</h4>
           <div class="frow">
@@ -409,6 +409,7 @@
             <label>Senha inicial<input id="up" type="password" autocomplete="new-password" minlength="8" required></label>
             <label>Papel<select id="ur"><option value="equipe">Equipe</option><option value="admin">Administrador</option></select></label>
           </div>
+          <fieldset class="agpickf" id="uagf"><legend>Agentes que a pessoa pode usar</legend><div class="agpick" id="uag"></div></fieldset>
           <button class="btn pri" type="submit">Criar usuário</button>
         </form>
       </section>

@@ -39,6 +39,20 @@ const STALE_MS = 3 * 60 * 1000; // "trabalhando" sem atualização há 3 min vol
 const st = { sel: 'hub', chats: {}, loaded: {}, agents: {}, sending: false, user: null };
 AG.forEach((a, i) => { st.agents[a.id] = { state: DEMO && i % 2 ? 'work' : 'play', task: '', talk: false }; });
 
+/* ---------- agentes liberados para a pessoa ---------- */
+// st.allowed: null = todos; lista = só esses. O servidor confere de novo em cada pedido.
+const can = (...ids) => DEMO || st.isAdmin || !st.allowed || ids.some((id) => st.allowed.includes(id));
+const mine = () => AG.filter((a) => can(a.id));
+// Agentes que dão acesso a cada tela (basta um deles).
+const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs'], disponibilidade: ['reservas'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])) };
+const canSee = (h) => !NEEDS[h] || can(...NEEDS[h]);
+function setAccess(profile) {
+  st.isAdmin = profile?.role === 'admin';
+  st.allowed = st.isAdmin ? null : profile?.agents ?? null;
+  AG.forEach((a) => { const g = $('p-' + a.id); if (g) g.style.display = can(a.id) ? '' : 'none'; });
+  if (st.sel !== 'hub' && !can(st.sel)) st.sel = 'hub';
+}
+
 /* ---------- personagens no escritório ---------- */
 const pos = (a) => (st.agents[a.id].state === 'work' ? a.desk : [a.play.x, a.play.y]);
 function place(a, anim) {
@@ -79,16 +93,17 @@ const stText = (s) => (PRO ? (s === 'work' ? 'Em atividade' : 'Disponível') : (
 const agentName = (id) => (id === 'hub' ? HUB.name : AG.find((a) => a.id === id)?.name || id);
 
 function render() {
-  const w = AG.filter((a) => st.agents[a.id].state === 'work');
+  const team = mine();
+  const w = team.filter((a) => st.agents[a.id].state === 'work');
   $('nWork').textContent = `${w.length} trabalhando`;
-  $('nPlay').textContent = `${AG.length - w.length} em pausa`;
+  $('nPlay').textContent = `${team.length - w.length} em pausa`;
   if (PRO) $('kpis').innerHTML = [
     ['Em atividade', w.length, 'agentes trabalhando agora'],
-    ['Disponíveis', AG.length - w.length, 'agentes livres'],
-    ['E-mails não lidos', DEMO ? '—' : (st.unseen ?? '—'), 'na sua caixa de entrada', 'email'],
-    ['Agentes de IA', AG.length, 'na equipe'],
+    ['Disponíveis', team.length - w.length, 'agentes livres'],
+    ...(can('email') ? [['E-mails não lidos', DEMO ? '—' : (st.unseen ?? '—'), 'na sua caixa de entrada', 'email']] : []),
+    ['Agentes de IA', team.length, st.allowed ? 'liberados para você' : 'na equipe'],
   ].map(([t, n, d, go]) => `<${go ? 'a href="#' + go + '"' : 'div'} class="kpi"><span>${t}</span><b>${n}</b><small>${d}</small></${go ? 'a' : 'div'}>`).join('');
-  $('roster').innerHTML = AG.map((a) => {
+  $('roster').innerHTML = team.map((a) => {
     const s = st.agents[a.id].state;
     const badge = a.id === 'email' && st.unseen ? `<span class="mbadge" title="${st.unseen} e-mail(s) não lido(s)">✉ ${st.unseen > 99 ? '99+' : st.unseen}</span>` : '';
     return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Funções de ${esc(a.name)}">${avatar(a, 34)}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
@@ -101,8 +116,8 @@ function render() {
   const direct = $('chat').classList.contains('direct');
   $('chead').innerHTML = `${st.sel === 'hub' ? (PRO ? ico('hub', 42) : hubAv) : avatar(cur, direct ? 64 : 42)}<div class="cwho">${direct ? '<span class="kicker">Conversa direta</span>' : ''}<h3>${esc(cur.name)}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${esc(cur.role)}</small></div>
     <div class="cacts">${st.sel === 'grupos' && !DEMO ? '<a class="btn mini pri" href="#contratos" id="toContrato">Criar contrato</a>' : ''}${st.sel === 'reservas' && st.isAdmin && !DEMO ? '<a class="btn mini pri" href="#pagamentos">Conferir pagamentos</a>' : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
-  $('tabs').innerHTML = [HUB, ...AG].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${esc(a.name)}</button>`).join('');
-  $('sugs').innerHTML = cur.sugs.map((t) => `<button type="button">${esc(t)}</button>`).join('');
+  $('tabs').innerHTML = [HUB, ...team].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${esc(a.name)}</button>`).join('');
+  $('sugs').innerHTML = cur.sugs.filter((t) => { const to = st.sel === 'hub' && DEMO_ROUTE.find(([re]) => re.test(t))?.[1]; return !to || can(to); }).map((t) => `<button type="button">${esc(t)}</button>`).join('');
   $('q').placeholder = `Escreva para ${cur.name}…`;
   drawMsgs();
 }
@@ -145,7 +160,7 @@ function showUnseen(n) {
   render();
 }
 async function checkMail() {
-  if (DEMO || !st.user || document.hidden) return;
+  if (DEMO || !st.user || document.hidden || !can('email')) return;
   try { const r = await api.mailCall('unseen'); showUnseen(r.unseen); } catch { /* sem e-mail conectado ou servidor fora: sem selo */ }
 }
 addEventListener('mail-unseen', (e) => showUnseen(e.detail));
@@ -167,6 +182,7 @@ const FUNCS = {
 function openMenu(id) {
   const a = AG.find((x) => x.id === id);
   if (!a) return openDirect(id);
+  if (!can(id)) return;
   const opts = (FUNCS[id] || []).filter((f) => (f[3] !== 'admin' || st.isAdmin) && !DEMO);
   const item = (attrs, t, d) => `<li><${attrs}><b>${esc(t)}</b><small>${esc(d)}</small><span aria-hidden="true">›</span></${attrs.split(' ')[0]}></li>`;
   $('agMenu').innerHTML = `<div class="amhead">${avatar(a, 56)}<div><h3 id="amTitle">${esc(a.name)}</h3><small>${esc(a.role)}</small></div><button type="button" class="btn mini" data-m="close" aria-label="Fechar">✕</button></div>
@@ -292,15 +308,16 @@ function homeArt() {
 function route() {
   const h = location.hash.slice(1);
   const logged = DEMO || st.user;
+  if (logged && !canSee(h)) { location.hash = 'escritorio'; return; }
   const settings = h === 'configuracoes' && st.isAdmin;
-  const drive = h === 'drive' && !DEMO;
-  const mail = h === 'email' && !DEMO;
-  const cons = h === 'consulta' && !DEMO;
-  const disp = h === 'disponibilidade' && !DEMO;
-  const insta = h === 'instagram' && !DEMO;
-  const contr = (h === 'contratos' || h === 'gestao-contratos') && !DEMO;
-  const conf = h === 'pagamentos' && !DEMO && st.isAdmin;
-  const gest = h in GESTAO && !DEMO;
+  const drive = h === 'drive' && canSee(h) && !DEMO;
+  const mail = h === 'email' && canSee(h) && !DEMO;
+  const cons = h === 'consulta' && canSee(h) && !DEMO;
+  const disp = h === 'disponibilidade' && canSee(h) && !DEMO;
+  const insta = h === 'instagram' && canSee(h) && !DEMO;
+  const contr = (h === 'contratos' || h === 'gestao-contratos') && canSee(h) && !DEMO;
+  const conf = h === 'pagamentos' && canSee(h) && !DEMO && st.isAdmin;
+  const gest = h in GESTAO && canSee(h) && !DEMO;
   const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || disp || insta || contr || conf || gest);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
   $('officeView').hidden = settings || drive || mail || cons || disp || insta || contr || conf || gest; $('gestaoView').hidden = !gest; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons; $('dispView').hidden = !disp;
@@ -314,6 +331,7 @@ function route() {
       if (k === on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
   }
+  Object.entries({ goConsulta: 'consulta', goDisp: 'disponibilidade', goMail: 'email', goInsta: 'instagram', goContrato: 'contratos', goGestao: 'cartas', goDrive: 'drive' }).forEach(([k, scr]) => { if (!canSee(scr)) $(k).hidden = true; });
   if (settings) { openSettings(); drawAgentSettings(); }
   if (drive) openDrive(st.isAdmin);
   if (mail) openMail();
@@ -334,8 +352,8 @@ async function enterApp(user) {
   if (!DEMO) {
     try {
       const { profile } = await api.adminCall('me');
-      st.isAdmin = profile.role === 'admin';
-      localStorage.setItem('sm-admin', st.isAdmin ? '1' : '0');
+      setAccess(profile);
+      localStorage.setItem('sm-access', JSON.stringify({ id: profile.id, role: profile.role, agents: st.allowed }));
       if (st.isAdmin && !st.settingsReady) { initSettings(profile); st.settingsReady = true; }
     } catch (e) {
       if (/desativado/i.test(e.message)) { await api.signOut(); st.user = null; throw e; }
@@ -347,7 +365,8 @@ async function enterApp(user) {
     checkMail();
   }
   AG.forEach((a) => place(a, false));
-  if (!((location.hash === '#configuracoes' && st.isAdmin) || location.hash === '#drive' || location.hash === '#email' || location.hash === '#consulta' || location.hash === '#disponibilidade' || location.hash === '#instagram' || location.hash === '#contratos' || location.hash === '#gestao-contratos' || location.hash.slice(1) in GESTAO || (location.hash === '#pagamentos' && st.isAdmin))) location.hash = 'escritorio';
+  const h = location.hash.slice(1), adminOnly = h === 'configuracoes' || h === 'pagamentos';
+  if (!((adminOnly ? st.isAdmin : h in NEEDS) && canSee(h))) location.hash = 'escritorio';
   route();
   select(st.sel);
 }
@@ -391,7 +410,7 @@ $('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'
 $('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
 $('allWork').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'work', 'Tarefa de demonstração'), i * 150)));
 $('allPlay').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'play'), i * 150)));
-$('logout').addEventListener('click', async () => { st.user = null; localStorage.removeItem('sm-admin'); await api.signOut(); st.isAdmin = false; st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
+$('logout').addEventListener('click', async () => { st.user = null; localStorage.removeItem('sm-access'); await api.signOut(); setAccess(null); st.chats = {}; st.loaded = {}; location.hash = ''; route(); });
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('lerr'); err.hidden = true;
@@ -440,8 +459,12 @@ setInterval(tick, 10000);
     st.user = user;
     if (!location.hash || location.hash === '#') location.hash = 'escritorio';
     // Telas só de administrador esperam a confirmação do perfil; as outras aparecem na hora.
-    if (!['#configuracoes', '#pagamentos'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
+    // Sem saber ainda quais agentes a pessoa usa (primeira vez neste navegador), espera também.
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('sm-access')); } catch { /* sem registro */ }
+    if (saved?.id === user.id) st.allowed = saved.role === 'admin' ? null : saved.agents ?? null; else saved = null;
+    if (saved && !['#configuracoes', '#pagamentos'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
     await enterApp(user).catch((e) => { console.error(e); if (!st.user) { location.hash = ''; route(); } });
   } else { if (location.hash !== '') location.hash = ''; route(); }
-  api.onSignedOut(() => { if (!st.user) return; st.user = null; st.isAdmin = false; localStorage.removeItem('sm-admin'); location.hash = ''; route(); });
+  api.onSignedOut(() => { if (!st.user) return; st.user = null; setAccess(null); localStorage.removeItem('sm-access'); location.hash = ''; route(); });
 })();

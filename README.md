@@ -54,6 +54,7 @@ Eles foram instruídos a não inventar dados e a pedir que a pessoa cole as info
 ## Tela de Configurações (administradores)
 
 - **Usuários:** criar, trocar papel (Equipe ou Administrador), trocar senha, desativar.
+  Em **Agentes**, escolha quais agentes cada pessoa usa (`profiles.agents`; vazio = todos). Um agente não liberado some da tela, junto com as telas dele, e o servidor recusa os pedidos (`_shared/access.ts` nas funções e `can_use_agent()` nas regras do banco). Administradores usam todos; a central é de todos, mas não encaminha para agente não liberado.
 - **Inteligência artificial:** chaves da Claude, do Google Gemini e da OpenAI (cada uma testada, com a lista de modelos carregada da própria IA) e a escolha de IA e modelo por agente. A IA padrão atende a central e escolhe o agente.
   Com um serviço intermediário no cartão da Claude, a mesma chave aceita modelos de outras marcas (GPT, Grok, GLM, Kimi): clique em **Atualizar modelos** depois de mudar o grupo da chave, ou escolha **Outro** e digite o nome.
 - **Webmail:** dados IMAP (servidor, porta, usuário, senha). A conexão é testada antes de salvar.

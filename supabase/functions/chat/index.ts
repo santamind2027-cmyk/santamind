@@ -2,10 +2,10 @@
 // chama a IA configurada para esse agente (Claude, Gemini ou OpenAI) e devolve a resposta
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { AGENT_IDS, canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { AIError, type Cred, FALLBACK_CHOICE, isClaude, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
 import { driveContext, DriveError, gestaoContext } from "../_shared/drive.ts";
 
-const AGENT_IDS = ["email", "social", "grupos", "dayuse", "reservas", "docs", "gestao"] as const;
 const HISTORY_LIMIT = 12; // mensagens anteriores enviadas à IA (menos histórico = menos custo)
 
 const cors = {
@@ -181,12 +181,13 @@ Deno.serve(async (req) => {
   const { data: auth } = await admin.auth.getUser(token);
   const user = auth?.user;
   if (!user) return json({ error: "Faça login para usar o chat." }, 401);
-  const { data: profile } = await admin.from("profiles").select("active").eq("id", user.id).maybeSingle();
+  const { data: profile } = await admin.from("profiles").select("active, role, agents").eq("id", user.id).maybeSingle();
   if (profile && !profile.active) return json({ error: "Seu acesso está desativado." }, 403);
 
   const { agent_id: chatId, message } = await req.json().catch(() => ({}));
   const text = typeof message === "string" ? message.trim().slice(0, 8000) : "";
   if (!text || ![...AGENT_IDS, "hub"].includes(chatId)) return json({ error: "Mensagem ou agente inválido." }, 400);
+  if (chatId !== "hub" && !canUse(profile, chatId)) return json({ error: NOT_ALLOWED }, 403);
 
   const ai = await aiSettings();
   const first = choiceFor(ai, chatId);
@@ -225,14 +226,26 @@ Deno.serve(async (req) => {
       try {
         const { data: agentRows } = await admin.from("agents").select("id, name, role, instructions");
         const agents = (agentRows ?? []) as Agent[];
-        if (chatId === "hub") agentId = routeMessage(text, agents);
+        if (chatId === "hub") {
+          const to = routeMessage(text, agents);
+          // Assunto de um agente que a pessoa não usa: avisa, sem gastar uma chamada de IA.
+          if (to !== "hub" && !canUse(profile, to)) {
+            answer = `Esse assunto é com o agente ${agents.find((a) => a.id === to)?.name ?? to}, que não está liberado para você. Peça a um administrador para liberar em Configurações > Usuários.`;
+            send({ type: "route", agent: "hub" });
+            send({ type: "delta", text: answer });
+            await admin.from("messages").insert({ conversation_id: conv.id, role: "assistant", content: answer, agent_id: "hub" });
+            send({ type: "done" });
+            return;
+          }
+          agentId = to;
+        }
         const choice = choiceFor(ai, agentId);
         const key = choice.provider === first.provider ? firstKey : await keyFor(ai, choice);
         if (!key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada.`);
         send({ type: "route", agent: agentId, provider: choice.provider, model: choice.model });
         await setStatus(agentId, "work", text.slice(0, 80));
 
-        let system = systemFor(agentId, agents) + nowLine();
+        let system = systemFor(agentId, agents.filter((a) => a.id === "hub" || canUse(profile, a.id))) + nowLine();
         if (agentId === "docs") system += await docsContext(text);
         if (agentId === "gestao") system += await gestaoPrompt(text);
         const result = await streamWithRetry(ai, choice, key, system,

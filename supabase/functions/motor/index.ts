@@ -1,6 +1,7 @@
 // Função "motor": disponibilidade e tarifas do motor de reservas do hotel, sem IA.
-// Só consulta. Qualquer pessoa ativa da equipe pode usar.
+// Só consulta. Pode usar quem tem o agente Reservas liberado.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { availability, MotorError, readStay } from "../_shared/motor.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -19,8 +20,9 @@ Deno.serve(async (req) => {
   const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
   const { data: auth } = await admin.auth.getUser(token);
   if (!auth?.user) return json({ error: "Faça login." }, 401);
-  const { data: profile } = await admin.from("profiles").select("active").eq("id", auth.user.id).maybeSingle();
+  const { data: profile } = await admin.from("profiles").select("role, active, agents").eq("id", auth.user.id).maybeSingle();
   if (!profile?.active) return json({ error: "Seu acesso está desativado." }, 403);
+  if (!canUse(profile, "reservas")) return json({ error: NOT_ALLOWED }, 403);
 
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;
   try {

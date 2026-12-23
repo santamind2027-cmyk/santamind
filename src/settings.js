@@ -29,6 +29,18 @@ function tab(t) {
 }
 
 /* ---------- usuários ---------- */
+// Agentes liberados: null = todos (inclusive os que forem criados depois).
+const agentsText = (u) => u.role === 'admin' || !u.agents ? 'Todos' : u.agents.length ? AGENTS.filter((a) => u.agents.includes(a.id)).map((a) => a.name).join(', ') : 'Só a central';
+const agentChecks = (list) => `<label class="chk all"><input type="checkbox" data-ag="*"${list ? '' : ' checked'}> Todos os agentes</label>
+  ${AGENTS.map((a) => `<label class="chk"><input type="checkbox" data-ag="${a.id}"${!list || list.includes(a.id) ? ' checked' : ''}> <span>${esc(a.name)}<small>${esc(a.role)}</small></span></label>`).join('')}`;
+const readChecks = (box) => (box.querySelector('[data-ag="*"]').checked ? null : [...box.querySelectorAll('[data-ag]:checked')].map((i) => i.dataset.ag));
+// "Todos" marca ou desmarca a lista; desmarcar um agente desliga o "Todos".
+function syncChecks(e) {
+  const i = e.target.closest('[data-ag]'); if (!i) return;
+  const box = i.closest('.agpick'), all = box.querySelector('[data-ag="*"]'), each = [...box.querySelectorAll('[data-ag]')].filter((x) => x !== all);
+  if (i === all) each.forEach((x) => { x.checked = all.checked; }); else all.checked = each.every((x) => x.checked);
+}
+
 async function loadUsers() {
   const { users } = await api.adminCall('users.list');
   $('ubody').innerHTML = users.map((u) => `<tr data-id="${esc(u.id)}">
@@ -37,6 +49,7 @@ async function loadUsers() {
     <td><select data-act="role" aria-label="Papel" ${u.id === me.id ? 'disabled' : ''}>
       <option value="equipe"${u.role === 'equipe' ? ' selected' : ''}>Equipe</option>
       <option value="admin"${u.role === 'admin' ? ' selected' : ''}>Administrador</option></select></td>
+    <td class="agcell"><span>${esc(agentsText(u))}</span>${u.role === 'admin' ? '' : '<button class="btn mini" type="button" data-act="agents" aria-expanded="false">Escolher</button>'}</td>
     <td>${u.id === me.id ? 'Você' : `<button class="btn mini" type="button" data-act="active">${u.active ? 'Desativar' : 'Reativar'}</button>`}
       <small class="${u.active ? 'st-work' : 'st-play'}">${u.active ? 'Ativo' : 'Desativado'}</small></td>
     <td>${when(u.last_sign_in_at)}</td>
@@ -147,21 +160,41 @@ export function initSettings(profile) {
   $('uform').addEventListener('submit', async (e) => {
     e.preventDefault();
     const r = await run(e.submitter, () => api.adminCall('users.create', {
-      name: $('un').value, email: $('ue').value, password: $('up').value, role: $('ur').value,
+      name: $('un').value, email: $('ue').value, password: $('up').value, role: $('ur').value, agents: $('ur').value === 'admin' ? null : readChecks($('uag')),
     }), 'Usuário criado. Passe o email e a senha inicial para a pessoa.');
-    if (r) { e.target.reset(); loadUsers(); }
+    if (r) { e.target.reset(); $('uagf').hidden = false; loadUsers(); }
   });
+  $('uag').innerHTML = agentChecks(null);
+  $('uag').addEventListener('change', syncChecks);
+  $('ur').addEventListener('change', () => { $('uagf').hidden = $('ur').value === 'admin'; }); // administrador usa todos
+  $('ubody').addEventListener('change', syncChecks);
 
   $('ubody').addEventListener('change', async (e) => {
     const sel = e.target.closest('select[data-act="role"]'); if (!sel) return;
     const tr = sel.closest('tr');
     const r = await run(sel, () => api.adminCall('users.update', { id: tr.dataset.id, role: sel.value }), 'Papel atualizado.');
-    if (!r) sel.value = tr._u.role;
+    if (r) loadUsers(); else sel.value = tr._u.role;
   });
 
   $('ubody').addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
+    if (b.dataset.act === 'agsave') {
+      const row = b.closest('tr'), agents = readChecks(row.querySelector('.agpick'));
+      const r = await run(b, () => api.adminCall('users.update', { id: row.dataset.for, agents }), 'Agentes liberados atualizados. Vale na hora; a pessoa vê a tela nova quando recarregar a página.');
+      if (r) loadUsers();
+      return;
+    }
     const tr = b.closest('tr'), u = tr._u;
+    if (b.dataset.act === 'agents') {
+      const open = tr.nextElementSibling?.dataset.for === u.id;
+      $('ubody').querySelectorAll('tr[data-for]').forEach((x) => x.remove());
+      $('ubody').querySelectorAll('[data-act="agents"]').forEach((x) => { x.setAttribute('aria-expanded', 'false'); x.textContent = 'Escolher'; });
+      if (open) return;
+      b.setAttribute('aria-expanded', 'true'); b.textContent = 'Fechar';
+      tr.insertAdjacentHTML('afterend', `<tr data-for="${esc(u.id)}"><td colspan="7"><div class="agrow"><fieldset class="agpick"><legend>Agentes que ${esc(u.name || u.email)} pode usar</legend>${agentChecks(u.agents)}</fieldset>
+        <button class="btn pri mini" type="button" data-act="agsave">Salvar agentes</button></div></td></tr>`);
+      return;
+    }
     if (b.dataset.act === 'active') {
       const r = await run(b, () => api.adminCall('users.update', { id: u.id, active: !u.active }), u.active ? 'Acesso desativado.' : 'Acesso reativado.');
       if (r) loadUsers();
