@@ -2,7 +2,7 @@
 
 Hub de agentes de inteligência artificial do Hotel Santa Bárbara.
 Os agentes aparecem como personagens num escritório: vão para a mesa quando estão respondendo
-e voltam a jogar quando ficam livres. O chat funciona com Claude, Google Gemini ou OpenAI, escolhidos por agente na tela de Configurações.
+e voltam a jogar quando ficam livres. O chat funciona com Claude, Google Gemini ou OpenAI, escolhidos por agente na tela de Configurações. A conversa abre pelo menu de cada agente; a central "Santa Mind" não aparece mais no painel (o servidor ainda a aceita).
 
 ## Como funciona
 
