@@ -9,6 +9,7 @@ e voltam a jogar quando ficam livres. O chat funciona com Claude, Google Gemini 
 | Parte | Onde | O que faz |
 |---|---|---|
 | Interface | `index.html`, `src/` | Tela inicial com login, escritório animado e chat |
+| Rede neural da entrada | `src/neural.js` | Cérebro animado em canvas na página de login; só enfeite, não usa IA. Fica parado para quem pede menos movimento no sistema |
 | Login | Supabase Auth | Só entra quem tem conta criada pelo administrador |
 | Banco | `supabase/migrations/` | Agentes (com o prompt de cada um), status no escritório, conversas e mensagens |
 | IA | `supabase/functions/chat/`, `_shared/ai.ts` | Recebe a mensagem, escolhe o agente (na central), chama a IA configurada e devolve a resposta aos poucos |
