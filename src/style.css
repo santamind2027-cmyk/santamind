@@ -371,21 +371,22 @@ body.modal{overflow:hidden}
 #agentNeural,.abrain{display:none}
 .pro .hive{position:relative}
 .pro #agentNeural{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.pro .hivetop{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,1fr) minmax(0,1fr);grid-template-rows:1fr 1fr;gap:12px;padding:14px 20px 0}
+.pro .hivetop{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,.6fr) minmax(0,1fr);grid-template-rows:1fr 1fr;gap:12px;padding:14px 20px 0}
 .pro .hivetop .kpis{display:contents}
-.pro .kpi{justify-content:center}
+.pro .hivetop .kpi{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;column-gap:12px;padding:10px 16px}
+.pro .hivetop .kpi b{grid-column:2;grid-row:1/3;align-self:center}
 .pro .kpi:nth-child(-n+2){grid-column:1}.pro .kpi:nth-child(n+3){grid-column:3}
 .pro .kpi:nth-child(odd){grid-row:1}.pro .kpi:nth-child(even){grid-row:2}
 .pro .kpi:nth-child(3):last-child{grid-row:1/3}
-.pro .abrain{display:block;grid-column:2;grid-row:1/3;min-height:220px}
-.pro .hive .roster{position:relative;gap:20px 24px;padding-top:64px}
+.pro .abrain{display:block;grid-column:2;grid-row:1/3;min-height:140px}
+.pro .hive .roster{position:relative;gap:20px 24px;padding-top:52px}
 .pro .ag.lit{border-color:var(--accent)}
 @media(max-width:900px){
   .pro .hivetop{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none}
   .pro .hivetop .kpi:nth-child(n){grid-column:auto;grid-row:auto}
   .pro .hivetop .kpi:nth-child(3):last-child{grid-column:1/3}
-  .pro .abrain{grid-column:1/3;grid-row:auto;min-height:190px}
-  .pro .hive .roster{padding-top:48px}
+  .pro .abrain{grid-column:1/3;grid-row:auto;min-height:130px}
+  .pro .hive .roster{padding-top:40px}
 }
 
 /* página de entrada: o cérebro (src/neural.js) é desenhado no espaço .hbrain e a medula desce entre os cartões */

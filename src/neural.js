@@ -333,7 +333,7 @@ export function initAgentBrain(busy) {
       return { el: c.el, busy: work, plug: true, at: wire(lane, row[0].t, c.t + c.h / 2, side) };
     });
   };
-  const b = brain({ host, canvas: document.getElementById('agentNeural'), spot: document.getElementById('agentBrain'), count: 420, dusts: 0, gap: 33, shift: () => 0.2, route });
+  const b = brain({ host, canvas: document.getElementById('agentNeural'), spot: document.getElementById('agentBrain'), count: 280, dusts: 0, gap: 33, shift: () => 0.2, route });
   // A lista é refeita quando um agente muda de estado ou o acesso muda.
   if (b) new MutationObserver(b.reroute).observe(roster, { childList: true });
 }
