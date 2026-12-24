@@ -2,7 +2,7 @@
 // chama a IA configurada para esse agente (Claude, Gemini ou OpenAI) e devolve a resposta
 // em tempo real (Server-Sent Events). As chaves ficam no cofre do Supabase, nunca no navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { AGENT_IDS, canUse, NOT_ALLOWED } from "../_shared/access.ts";
+import { type Access, AGENT_IDS, canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { AIError, type Cred, FALLBACK_CHOICE, isClaude, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
 import { driveContext, DriveError, estadaContext, gestaoContext } from "../_shared/drive.ts";
 
@@ -131,6 +131,55 @@ async function streamWithRetry(ai: AiSettings, choice: ModelChoice, key: Cred, s
   }
 }
 
+// ---------- conversa por voz ----------
+const VOICE_WINDOW_MS = 30 * 60 * 1000; // a conversa falada só lembra dos últimos 30 minutos
+
+// Telas do hub, para a voz explicar onde fica cada coisa: [agentes que dão acesso, texto, só administrador].
+const SCREENS: [string[], string, boolean?][] = [
+  [["email"], "E-mail: ler, buscar e responder a própria caixa; organizar com IA; vasculhar agora e horários."],
+  [["social"], "Comentários do Instagram: ver e responder."],
+  [["grupos"], "Criar contrato de grupo (preencher e imprimir no papel timbrado) e Gerenciar contratos (buscar, editar, duplicar, cancelar)."],
+  [["reservas"], "Ver disponibilidade: quartos e tarifas à venda no motor de reservas do site."],
+  [["reservas"], "Conferir pagamentos: compara o rooming list com o TOTVS.", true],
+  [["dayuse", "reservas", "docs", "estada"], "Consulta rápida: chegadas, saídas e hospedados do dia, ou busca por nome, apartamento, recibo ou grupo."],
+  [["estada"], "Chegadas do dia, Bolos e Ornamentações: listas para imprimir; as chegadas também saem em Excel."],
+  [["gestao"], "Cartas de crédito (criar, gerar, cancelar), Remarcações e Estornos."],
+  [["docs"], "Google Drive: navegar e buscar os arquivos do hotel."],
+];
+
+function voicePrompt(profile: Access | null, agents: Agent[]): string {
+  const name = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
+  const isAdmin = profile?.role === "admin";
+  const list = SCREENS.filter(([ids, , adm]) => canUse(profile, ...ids) && (!adm || isAdmin))
+    .map(([ids, t]) => `- ${t} Abre no painel, clicando no agente ${ids.filter((id) => canUse(profile, id)).map(name).join(" ou ")}.`);
+  if (isAdmin) list.push("- Configurações, no menu: usuários, inteligência artificial, agentes, aparência e contas conectadas.");
+  return `\n\n# Conversa por voz (vale acima das outras regras de formato)
+A pessoa está falando e a sua resposta será lida em voz alta.
+- Responda em uma a três frases curtas, em tom de conversa, começando pela resposta. Sem listas, títulos, asteriscos, links, emojis ou tabelas.
+- Se houver muitos itens, diga o total e os principais, e ofereça continuar.
+- O texto vem do reconhecimento de voz e pode ter palavras trocadas, principalmente nomes. Se não entender, pergunte.
+- Nesta conversa você só tira dúvidas. Não executa, envia, altera nem agenda nada. Se pedirem uma ação, diga isso e explique em qual tela a pessoa faz. Não peça para colar informações.
+- Se você não tem o dado, diga em qual tela a pessoa encontra. Não invente telas nem botões.
+
+Telas do hub liberadas para esta pessoa:
+${list.join("\n")}`;
+}
+
+// Por voz, a pessoa pergunta do sistema ("como faço…"), do rooming list ("quantos hóspedes…") ou continua o assunto ("e amanhã?").
+const HOW_TO = /\b(como|onde)\b.*\b(fa[cç]o|fazer|faz|crio|criar|abro|abrir|vejo|encontro|uso|usar|funciona|cadastr\w*|agend\w*|imprim\w*|conect\w*|mudo|mudar|troco|trocar|tela|menu|bot[aã]o|sistema)\b/;
+const ROOMING = /h[oó]sped|quarto|apartamento|\bapto\b|sa[ií]das?\b|\bchega|ocupa[cç]/;
+const FREE_ROOMS = /dispon[ií]|quartos? (livre|vago)|tarifa/;
+function routeVoice(text: string, agents: Agent[], profile: Access | null, lastAgent: string | null): string {
+  const t = text.toLowerCase();
+  if (HOW_TO.test(t) || FREE_ROOMS.test(t)) return "hub";
+  let to = routeMessage(text, agents);
+  if (to === "hub" && ROOMING.test(t)) to = "docs";
+  // O agente de Reservas não lê dados no chat; quem lê o rooming list é o Docs.
+  if (to === "reservas" && canUse(profile, "docs")) to = "docs";
+  if (to === "docs" && !canUse(profile, "docs") && canUse(profile, "estada")) to = "estada";
+  return to === "hub" && lastAgent && canUse(profile, lastAgent) ? lastAgent : to;
+}
+
 // Data e hora de Brasília, para a IA entender "hoje", "amanhã" etc.
 function nowLine(): string {
   const now = new Date();
@@ -198,7 +247,8 @@ Deno.serve(async (req) => {
   const { data: profile } = await admin.from("profiles").select("active, role, agents").eq("id", user.id).maybeSingle();
   if (profile && !profile.active) return json({ error: "Seu acesso está desativado." }, 403);
 
-  const { agent_id: chatId, message } = await req.json().catch(() => ({}));
+  const { agent_id: chatId, message, voice: v } = await req.json().catch(() => ({}));
+  const voice = v === true;
   const text = typeof message === "string" ? message.trim().slice(0, 8000) : "";
   if (!text || ![...AGENT_IDS, "hub"].includes(chatId)) return json({ error: "Mensagem ou agente inválido." }, 400);
   if (chatId !== "hub" && !canUse(profile, chatId)) return json({ error: NOT_ALLOWED }, 403);
@@ -214,9 +264,12 @@ Deno.serve(async (req) => {
     .select("id").single();
   if (convErr || !conv) return json({ error: "Não foi possível abrir a conversa." }, 500);
 
-  const { data: past } = await admin.from("messages").select("role, content")
-    .eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(HISTORY_LIMIT);
+  let recent = admin.from("messages").select("role, content, agent_id").eq("conversation_id", conv.id);
+  if (voice) recent = recent.gte("created_at", new Date(Date.now() - VOICE_WINDOW_MS).toISOString());
+  const { data: past } = await recent.order("created_at", { ascending: false }).limit(HISTORY_LIMIT);
   await admin.from("messages").insert({ conversation_id: conv.id, role: "user", content: text, agent_id: chatId });
+
+  const lastAgent = past?.[0]?.role === "assistant" && past[0].agent_id !== "hub" ? past[0].agent_id as string : null;
 
   // Monta o histórico alternando usuário/assistente, como as APIs exigem.
   const history: Msg[] = [];
@@ -241,7 +294,7 @@ Deno.serve(async (req) => {
         const { data: agentRows } = await admin.from("agents").select("id, name, role, instructions");
         const agents = (agentRows ?? []) as Agent[];
         if (chatId === "hub") {
-          const to = routeMessage(text, agents);
+          const to = voice ? routeVoice(text, agents, profile, lastAgent) : routeMessage(text, agents);
           // Assunto de um agente que a pessoa não usa: avisa, sem gastar uma chamada de IA.
           if (to !== "hub" && !canUse(profile, to)) {
             answer = `Esse assunto é com o agente ${agents.find((a) => a.id === to)?.name ?? to}, que não está liberado para você. Peça a um administrador para liberar em Configurações > Usuários.`;
@@ -263,6 +316,7 @@ Deno.serve(async (req) => {
         if (agentId === "docs") system += await docsContext(text);
         if (agentId === "estada") system += await estadaPrompt(text);
         if (agentId === "gestao") system += await gestaoPrompt(text);
+        if (voice) system += voicePrompt(profile, agents);
         const result = await streamWithRetry(ai, choice, key, system,
           history, (t) => { answer += t; send({ type: "delta", text: t }); });
         if (result === "refusal" && !answer) {

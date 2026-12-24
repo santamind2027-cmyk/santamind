@@ -84,6 +84,14 @@ Em **Agendar tarefas**, cada pessoa liga as suas e escolhe os dias da semana, os
 Os horários ficam em `agent_tasks`, que guarda só contagens. O `pg_cron` roda `agent_tasks_tick()` a cada 5 minutos e chama a função `tasks` com uma senha do cofre (`tasks_cron_secret`);
 por isso ela é publicada com `verify_jwt` desligado e confere o login ou essa senha por conta própria. A varredura de e-mail aparece na mesma fila, mas é configurada na tela E-mail.
 
+## Conversa por voz
+
+O botão **Conversar por voz** (`src/voz.js`) aparece em todas as telas. A pessoa aperta uma vez e fica conversando: o hub ouve, responde falando e volta a ouvir sozinho, até encerrar.
+Só tira dúvidas (dados do rooming list, das planilhas e do Drive, e como usar o hub); não executa nada. Pausa sozinho depois de 90 segundos sem fala ou ao trocar de aba.
+
+- Ouvir e falar usam a Web Speech API do navegador, sem custo. Funciona no Chrome e no Edge; o áudio é transcrito pelo serviço de voz do próprio navegador.
+- A resposta vem da função `chat`, pela central, com `voice: true`: respostas curtas, sem formatação, com a lista de telas liberadas para a pessoa e só os últimos 30 minutos de conversa. Ao criar uma tela nova, inclua em `SCREENS`.
+
 ## Disponibilidade no motor de reservas
 
 A aba **Disponibilidade** (`src/disponibilidade.js`, `supabase/functions/motor/`) mostra os quartos e as tarifas à venda no motor de reservas

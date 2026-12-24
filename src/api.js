@@ -81,7 +81,7 @@ export function watchStatus(onChange) {
 
 // Envia a mensagem para a função "chat" e recebe a resposta aos poucos (SSE).
 // onEvent recebe {type:'route'|'delta'|'done'|'error', ...}
-export async function sendChat(agentId, message, onEvent) {
+export async function sendChat(agentId, message, onEvent, { voice = false } = {}) {
   const { data } = await sb.auth.getSession();
   const res = await fetch(`${URL}/functions/v1/chat`, {
     method: 'POST',
@@ -90,7 +90,7 @@ export async function sendChat(agentId, message, onEvent) {
       Authorization: `Bearer ${data.session?.access_token}`,
       apikey: KEY,
     },
-    body: JSON.stringify({ agent_id: agentId, message }),
+    body: JSON.stringify({ agent_id: agentId, message, ...(voice ? { voice } : {}) }),
   });
   if (!res.ok || !res.body) {
     const t = await res.text().catch(() => '');
