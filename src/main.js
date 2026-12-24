@@ -92,7 +92,7 @@ function setState(id, state, task = '') {
   if (state === 'work' && moved) s.since = Date.now();
   s.talk = state === 'work';
   if (moved) place(a, true); else finish(a);
-  if (moved && state === 'play' && st.user && hasTasks(id)) loadTasks(); // pode ter terminado uma tarefa agendada
+  if (!DEMO && moved && state === 'play' && st.user && hasTasks(id)) loadTasks(); // pode ter terminado uma tarefa agendada
   render();
 }
 
@@ -119,7 +119,7 @@ function render() {
   $('roster').innerHTML = team.map((a) => {
     const s = st.agents[a.id].state;
     const badge = a.id === 'email' && st.unseen ? `<span class="mbadge" title="${st.unseen} e-mail(s) não lido(s)">✉ ${st.unseen > 99 ? '99+' : st.unseen}</span>` : '';
-    return `<button type="button" class="ag${st.sel === a.id ? ' sel' : ''}" data-id="${a.id}" title="Funções de ${esc(a.name)}">${avatar(a, 34)}${!DEMO && pending(a.id) ? '<i class="bang" role="img" aria-label="Tem tarefa para ver" title="Tem tarefa para ver">!</i>' : ''}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
+    return `<button type="button" class="ag" data-id="${a.id}" title="Funções de ${esc(a.name)}">${avatar(a, 34)}${!DEMO && pending(a.id) ? '<i class="bang" role="img" aria-label="Tem tarefa para ver" title="Tem tarefa para ver">!</i>' : ''}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
   }).join('');
   const feed = [...w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`), ...(DEMO ? [] : taskRows())].join('')
     || `<li class="empty">Nenhuma tarefa em andamento nem agendada.${DEMO ? '' : ' Clique em Agendar tarefas para escolher os horários.'}</li>`;
@@ -128,8 +128,7 @@ function render() {
   const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
   const direct = $('chat').classList.contains('direct');
   $('chead').innerHTML = `${st.sel === 'hub' ? (PRO ? ico('hub', 42) : hubAv) : avatar(cur, direct ? 64 : 42)}<div class="cwho">${direct ? '<span class="kicker">Conversa direta</span>' : ''}<h3>${esc(cur.name)}${DEMO ? '<span class="demo">Demonstração</span>' : ''}</h3><small class="${cs ? 'st-' + cs : 'st-work'}">${cs ? stText(cs) + ' · ' : ''}${esc(cur.role)}</small></div>
-    <div class="cacts">${st.sel === 'grupos' && !DEMO ? '<a class="btn mini pri" href="#contratos" id="toContrato">Criar contrato</a>' : ''}${st.sel === 'reservas' && st.isAdmin && !DEMO ? '<a class="btn mini pri" href="#pagamentos">Conferir pagamentos</a>' : ''}${direct ? '<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button>' : `<button type="button" class="btn mini" id="openDirect" aria-label="Abrir conversa direta em tela grande">Abrir</button>`}</div>`;
-  $('tabs').innerHTML = [HUB, ...team].map((a) => `<button type="button" role="tab" aria-selected="${st.sel === a.id}" class="${st.sel === a.id ? 'on' : ''}" data-id="${a.id}">${esc(a.name)}</button>`).join('');
+    <div class="cacts">${st.sel === 'grupos' && !DEMO ? '<a class="btn mini pri" href="#contratos" id="toContrato">Criar contrato</a>' : ''}${st.sel === 'reservas' && st.isAdmin && !DEMO ? '<a class="btn mini pri" href="#pagamentos">Conferir pagamentos</a>' : ''}<button type="button" class="btn mini" id="closeDirect" aria-label="Fechar conversa direta">✕</button></div>`;
   $('sugs').innerHTML = cur.sugs.filter((t) => { const to = st.sel === 'hub' && DEMO_ROUTE.find(([re]) => re.test(t))?.[1]; return !to || can(to); }).map((t) => `<button type="button">${esc(t)}</button>`).join('');
   $('q').placeholder = `Escreva para ${cur.name}…`;
   drawMsgs();
@@ -398,7 +397,7 @@ async function enterApp(user) {
   const h = location.hash.slice(1), adminOnly = h === 'configuracoes' || h === 'pagamentos';
   if (!((adminOnly ? st.isAdmin : h in NEEDS) && canSee(h))) location.hash = 'escritorio';
   route();
-  select(st.sel);
+  render();
 }
 
 function applyStatus(row) {
@@ -420,9 +419,7 @@ $('agMenu').addEventListener('click', (e) => {
   if (m === 'ask') { openDirect(id); $('q').value = t.textContent; $('q').focus(); }
 });
 $('chead').addEventListener('click', (e) => {
-  const t = e.target.closest('button'); if (!t) return;
-  if (t.id === 'closeDirect') closeDirect();
-  else if (t.id === 'openDirect') openDirect(st.sel);
+  if (e.target.closest('#closeDirect')) closeDirect();
 });
 $('chatBack').addEventListener('click', () => { if (!$('agMenu').hidden) closeMenu(); else closeDirect(); });
 addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('agMenu').hidden) closeMenu(); else if ($('chat').classList.contains('direct')) closeDirect(); });
@@ -437,7 +434,6 @@ $('agSettings').addEventListener('submit', async (e) => {
   catch (err) { note.textContent = err.message; }
   finally { btn.disabled = false; }
 });
-$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id); });
 $('sugs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) send(b.textContent); });
 $('f').addEventListener('submit', (e) => { e.preventDefault(); send($('q').value); $('q').value = ''; });
 $('allWork').addEventListener('click', () => AG.forEach((a, i) => setTimeout(() => setState(a.id, 'work', 'Tarefa de demonstração'), i * 150)));
