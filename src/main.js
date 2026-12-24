@@ -13,6 +13,7 @@ import { openDisponibilidade } from './disponibilidade.js';
 import { openConferencia } from './conferencia.js';
 import { GESTAO, openGestao } from './gestao.js';
 import { ESTADA, openEstada } from './estada.js';
+import { initNeural } from './neural.js';
 import { initTheme, loadTheme } from './tema.js';
 import { clearTasks, hasTasks, initTasks, loadTasks, mailOpened, menuItems, openTasks, pending, seeTask, taskRows } from './tarefas.js';
 
@@ -479,6 +480,7 @@ setInterval(tick, 10000);
     document.querySelector('.otop p').textContent = 'A equipe de agentes de IA do hotel. Clique em um agente para abrir as telas dele ou conversar.';
     document.querySelector('.hero h1').textContent = 'Central de inteligência do Hotel Santa Bárbara.';
     document.querySelector('.hero .lead').textContent = 'Agentes de IA, consulta do rooming list, e-mail, Instagram e Drive em um só painel. A IA sugere, a equipe revisa e decide.';
+    initNeural();
   } else {
     scene($('scene'), AG, import.meta.env.BASE_URL + 'logo.jpg', openMenu);
     homeArt();

@@ -374,13 +374,22 @@ body.modal{overflow:hidden}
 .pro .chead .av.ico{border-radius:10px}
 .pro .tag{background:var(--warn-bg);color:var(--warn)}
 
-/* página de entrada */
-.pro .hpro{display:block;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:28px}
-.pro .hpro h2{font-size:22px;margin-bottom:16px}
-.pro .hpro ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
-.pro .hpro li{display:grid;gap:2px;padding-left:16px;border-left:3px solid var(--accent)}
+/* página de entrada: o cérebro (src/neural.js) é desenhado no espaço .hbrain e a medula desce entre os cartões */
+#neural,.hbrain{display:none}
+.pro #home{position:relative}
+.pro #neural{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pro .hero,.pro .foot{position:relative}
+.pro .hero{grid-template-rows:minmax(320px,1fr) auto;row-gap:16px}
+.pro .hero>div:first-child{grid-row:1/3}
+.pro .hbrain{display:block;align-self:stretch}
+.pro .hpro{display:block;align-self:end}
+.pro .hpro h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pro .hpro ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 56px}
+.pro .hpro li{display:grid;gap:2px;align-content:start;padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;transition:border-color .25s}
+.pro .hpro li.lit{border-color:var(--accent)}
 .pro .hpro li span{color:var(--muted);font-size:14px}
-@media(max-width:900px){.pro .hpro{order:2}}
+@media(max-width:900px){.pro .hero{grid-template-rows:none}.pro .hero>div:first-child{grid-row:auto}.pro .hbrain{order:-1;height:210px}.pro .hpro ul{gap:12px}}
+@media(max-width:560px){.pro .hpro ul{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1200px){.pro .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pro .st-play{color:var(--muted)}
 /* Contratos */
