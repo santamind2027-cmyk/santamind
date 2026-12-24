@@ -99,6 +99,8 @@ O agente **Estada** (`src/estada.js`, `supabase/functions/_shared/estada.ts`) l�
 
 O botão **Imprimir** abre a lista da aba em folha A4. Em Chegadas do dia, **Exportar Excel** baixa o rooming list de chegada (`src/estada-saida.js`). Os dois respeitam a busca. A folha impressa vai para as camareiras: sai em pé, sem valores e sem os trechos de pagamento das observações (`src/sem-pagamento.js`).
 
+A **Consulta rápida** do hub também abre para quem tem este agente.
+
 Item sem dia anotado, com data fora da estadia ou reserva sem período na planilha aparece com aviso, em vez de sumir.
 
 ## Gerenciamento: cartas de crédito, remarcações e estornos

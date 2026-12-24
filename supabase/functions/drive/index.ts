@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
   // Qual agente dá acesso a cada parte: consulta do rooming list, conferência, planilhas ou o Drive em si.
-  const need = action === "rooming" ? ["dayuse", "reservas", "docs"] : action === "rooming.period" ? ["reservas"] : action === "estada" ? ["estada"]
+  const need = action === "rooming" ? ["dayuse", "reservas", "docs", "estada"] : action === "rooming.period" ? ["reservas"] : action === "estada" ? ["estada"]
     : action === "gestao" || action.startsWith("cartas.") ? ["gestao"] : ["docs"];
   if (!canUse(profile, ...need)) return json({ error: NOT_ALLOWED }, 403);
   try {
