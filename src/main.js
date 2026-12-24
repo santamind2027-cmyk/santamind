@@ -17,6 +17,7 @@ import { initNeural, initAgentBrain } from './neural.js';
 import { initTheme, loadTheme } from './tema.js';
 import { hasTasks, initTasks, loadTasks, mailOpened, menuItems, openTasks, pending, seeTask, taskItems } from './tarefas.js';
 import { initQueue, setQueue } from './fila.js';
+import { initVoice } from './voz.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -210,6 +211,17 @@ if (!DEMO) {
   setInterval(refresh, 60 * 1000);
   document.addEventListener('visibilitychange', refresh);
 }
+
+/* ---------- conversa por voz ---------- */
+// Pergunta para a central, que escolhe o agente. Só responde, não executa nada.
+function askByVoice(text, onEvent) {
+  if (!DEMO) return api.sendChat('hub', text, onEvent, { voice: true });
+  const a = AG.find((x) => x.id === DEMO_ROUTE.find(([re]) => re.test(text))?.[1]);
+  onEvent({ type: 'route', agent: a?.id || 'hub' });
+  onEvent({ type: 'delta', text: a?.demo || 'Ainda não sei qual agente atende isso. Pode me dar mais detalhes?' });
+  return Promise.resolve();
+}
+initVoice({ ask: askByVoice, name: agentName });
 
 /* ---------- conversa direta, nome e função ---------- */
 // Clicar no personagem abre a conversa só com ele, em destaque.
