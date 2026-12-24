@@ -48,7 +48,7 @@ AG.forEach((a, i) => { st.agents[a.id] = { state: DEMO && i % 2 ? 'work' : 'play
 const can = (...ids) => DEMO || st.isAdmin || !st.allowed || ids.some((id) => st.allowed.includes(id));
 const mine = () => AG.filter((a) => can(a.id));
 // Agentes que dão acesso a cada tela (basta um deles).
-const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs'], disponibilidade: ['reservas'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])), ...Object.fromEntries(Object.keys(ESTADA).map((k) => [k, ['estada']])) };
+const NEEDS = { drive: ['docs'], email: ['email'], consulta: ['dayuse', 'reservas', 'docs', 'estada'], disponibilidade: ['reservas'], instagram: ['social'], contratos: ['grupos'], 'gestao-contratos': ['grupos'], pagamentos: ['reservas'], ...Object.fromEntries(Object.keys(GESTAO).map((k) => [k, ['gestao']])), ...Object.fromEntries(Object.keys(ESTADA).map((k) => [k, ['estada']])) };
 const canSee = (h) => !NEEDS[h] || can(...NEEDS[h]);
 // Menu com todas as telas: só administradores. A equipe chega às telas clicando nos agentes e tem só Voltar e Sair no topo.
 function setMenu(admin) {
@@ -198,7 +198,7 @@ const FUNCS = {
   dayuse: [['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   reservas: [['disponibilidade', 'Ver disponibilidade', 'Quartos e tarifas à venda no motor de reservas do site.'], ['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
   gestao: Object.entries(GESTAO).map(([hash, g]) => [hash, g.title, g.menu]),
-  estada: Object.entries(ESTADA).map(([hash, e]) => [hash, e.title, e.menu]),
+  estada: Object.entries(ESTADA).map(([hash, e]) => [hash, e.title, e.menu]).concat([['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, ou busca por nome, apto, recibo ou grupo.']]),
   docs: [['consulta', 'Consulta rápida', 'Buscar no rooming list por dia, nome, apto ou grupo.'], ['drive', 'Google Drive', 'Navegar e buscar os arquivos do hotel.']],
 };
 function openMenu(id) {
