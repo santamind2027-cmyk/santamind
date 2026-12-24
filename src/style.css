@@ -348,13 +348,12 @@ body.modal{overflow:hidden}
 .pro .office{padding:0;overflow:visible}
 .pro .otop{padding:20px 20px 4px}
 .pro .otop h2{font-size:24px}
-.pro .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 20px 4px}
 .pro .kpi{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);text-decoration:none}
 .pro a.kpi:hover{border-color:var(--accent)}
 .pro .kpi span{font-size:13px;color:var(--muted);font-weight:600}
 .pro .kpi b{font:700 28px/1.2 "Space Grotesk",Inter,sans-serif}
 .pro .kpi small{font-size:12.5px;color:var(--muted)}
-.pro .roster{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;padding:16px 20px 20px}
+.pro .roster{grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;padding:16px 20px 20px}
 .pro .ag{align-items:flex-start;gap:12px;padding:14px;border-radius:10px;min-height:0;position:relative}
 .pro .ag>span:last-child{display:flex;flex-direction:column;gap:2px}
 .pro .ag b{font-size:15px}
@@ -367,6 +366,27 @@ body.modal{overflow:hidden}
 .pro .feed li{border:1px solid var(--line)}
 .pro .chead .av.ico{border-radius:10px}
 .pro .tag{background:var(--warn-bg);color:var(--warn)}
+
+/* rede neural do painel (src/neural.js): cérebro entre os números e uma linha por agente, atrás dos cartões */
+#agentNeural,.abrain{display:none}
+.pro .hive{position:relative}
+.pro #agentNeural{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pro .hivetop{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,1fr) minmax(0,1fr);grid-template-rows:1fr 1fr;gap:12px;padding:14px 20px 0}
+.pro .hivetop .kpis{display:contents}
+.pro .kpi{justify-content:center}
+.pro .kpi:nth-child(-n+2){grid-column:1}.pro .kpi:nth-child(n+3){grid-column:3}
+.pro .kpi:nth-child(odd){grid-row:1}.pro .kpi:nth-child(even){grid-row:2}
+.pro .kpi:nth-child(3):last-child{grid-row:1/3}
+.pro .abrain{display:block;grid-column:2;grid-row:1/3;min-height:220px}
+.pro .hive .roster{position:relative;gap:20px 24px;padding-top:64px}
+.pro .ag.lit{border-color:var(--accent)}
+@media(max-width:900px){
+  .pro .hivetop{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none}
+  .pro .hivetop .kpi:nth-child(n){grid-column:auto;grid-row:auto}
+  .pro .hivetop .kpi:nth-child(3):last-child{grid-column:1/3}
+  .pro .abrain{grid-column:1/3;grid-row:auto;min-height:190px}
+  .pro .hive .roster{padding-top:48px}
+}
 
 /* página de entrada: o cérebro (src/neural.js) é desenhado no espaço .hbrain e a medula desce entre os cartões */
 #neural,.hbrain{display:none}
@@ -384,7 +404,6 @@ body.modal{overflow:hidden}
 .pro .hpro li span{color:var(--muted);font-size:14px}
 @media(max-width:900px){.pro .hero{grid-template-rows:none}.pro .hero>div:first-child{grid-row:auto}.pro .hbrain{order:-1;height:210px}.pro .hpro ul{gap:12px}}
 @media(max-width:560px){.pro .hpro ul{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:1200px){.pro .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pro .st-play{color:var(--muted)}
 /* Contratos */
 .kform fieldset{border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px;margin:0 0 14px;display:grid;gap:10px}

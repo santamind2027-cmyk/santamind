@@ -1,4 +1,5 @@
-// Rede neural viva da página de entrada: um cérebro em 3D feito de neurônios ligados entre si.
+// Rede neural viva da página de entrada e do painel: um cérebro em 3D feito de neurônios ligados entre si.
+// Na entrada a medula se liga aos cartões; no painel sai uma linha para cada agente que a pessoa pode usar.
 // Cada neurônio que dispara manda sinais aos vizinhos, que podem disparar também, então o movimento nunca se repete.
 // Ela respira, acompanha o mouse e reage quando alguém digita ou entra. Só enfeite: não lê o que foi digitado e não usa IA.
 const TAU = Math.PI * 2;
@@ -65,15 +66,15 @@ function glow(rgb) {
 }
 
 /* ---------- vida ---------- */
-export function initNeural() {
-  const home = document.getElementById('home'), canvas = document.getElementById('neural'), spot = document.getElementById('brainSpot');
-  const cards = [...home.querySelectorAll('.hpro li')], form = document.getElementById('login');
+// host: área desenhada; spot: lugar do cérebro; route(g): lista de fios { el, busy, at(tip, t, o, time) }, com t de 0 (cérebro) a 1 (cartão).
+// gap: tempo mínimo entre quadros, em ms (0 = todos os que a tela mostrar).
+function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }) {
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return null;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const { nodes, links } = buildBrain(innerWidth < 900 ? 480 : 820);
-  const dust = Array.from({ length: innerWidth < 900 ? 22 : 46 }, () => ({ x: Math.random(), y: Math.random(), a: Math.random() * TAU, v: 4 + Math.random() * 7 }));
-  let col, art, W = 0, H = 0, ratio = 1, cx = 0, cy = 0, R = 0, ends = [], trunk = 0, top = 0;
+  const { nodes, links } = buildBrain(count);
+  const dust = Array.from({ length: dusts }, () => ({ x: Math.random(), y: Math.random(), a: Math.random() * TAU, v: 4 + Math.random() * 7 }));
+  let col, art, W = 0, H = 0, ratio = 1, cx = 0, cy = 0, R = 0, wires = [];
   let pulses = [], cord = [], raf = 0, last = 0, time = 0, nextFire = 0, nextIdea = 1.5, nextCord = 1, excite = 0, slow = 0;
   const look = { x: 0, y: 0, tx: 0, ty: 0 }, mouse = { x: -1e4, y: -1e4 };
 
@@ -87,16 +88,18 @@ export function initNeural() {
     W = h.width; H = h.height;
     if (!W) return;
     const s = spot.getBoundingClientRect();
-    canvas.width = Math.round(W * ratio); canvas.height = Math.round(H * ratio);
-    cx = s.left - h.left + s.width / 2; cy = s.top - h.top + s.height * 0.46;
+    const w = Math.round(W * ratio), k = Math.round(H * ratio);
+    if (canvas.width !== w || canvas.height !== k) { canvas.width = w; canvas.height = k; } // mudar o tamanho apaga o desenho
     R = Math.min(s.width / 2.5, s.height / 2.05);
-    const boxes = cards.map((c) => c.getBoundingClientRect());
-    // Com os cartões em duas colunas logo abaixo do cérebro, a medula desce entre elas e se liga a cada cartão.
-    const two = boxes.length === 4 && boxes[1].left > boxes[0].right && Math.abs(boxes[0].top - s.bottom) < 60;
-    if (two) cx -= R * 0.2; // deixa o tronco perto do vão entre os cartões
-    top = two ? boxes[0].top - h.top : 0;
-    trunk = two ? (boxes[0].right + boxes[1].left) / 2 - h.left : 0;
-    ends = two ? boxes.map((b, i) => ({ x: (i % 2 ? b.left : b.right) - h.left, y: b.top - h.top + b.height / 2 })) : [];
+    cx = s.left - h.left + s.width / 2 - R * shift(); cy = s.top - h.top + s.height * 0.46;
+    wires = route({ left: h.left, top: h.top, cx: s.left - h.left + s.width / 2 });
+    cord = cord.filter((p) => p.i < wires.length);
+  }
+  // Agente trabalhando recebe mais sinais que agente livre.
+  function pick() {
+    let k = Math.random() * wires.reduce((n, w) => n + (w.busy ? 4 : 1), 0), i = 0;
+    while (i < wires.length - 1 && (k -= wires[i].busy ? 4 : 1) > 0) i++;
+    return i;
   }
 
   function fire(i, force = 1, spark = false) {
@@ -120,7 +123,7 @@ export function initNeural() {
     look.x += (look.tx - look.x) * Math.min(1, dt * 2.5); look.y += (look.ty - look.y) * Math.min(1, dt * 2.5);
     if (time > nextFire) { fire(Math.random() * nodes.length | 0); nextFire = time + (0.05 + Math.random() * 0.22) / (1 + excite * 3); }
     if (time > nextIdea) { idea(); nextIdea = time + (2.2 + Math.random() * 3) / (1 + excite * 4); }
-    if (ends.length && time > nextCord) { cord.push({ i: Math.random() * ends.length | 0, t: 0 }); nextCord = time + (0.7 + Math.random() * 1.3) / (1 + excite * 3); }
+    if (wires.length && time > nextCord) { cord.push({ i: pick(), t: 0 }); nextCord = time + (0.7 + Math.random() * 1.3) / (1 + excite * 3); }
     for (const n of nodes) n.e *= Math.exp(-dt * 2.4);
     const live = [];
     for (const p of pulses) {
@@ -132,7 +135,7 @@ export function initNeural() {
     cord = cord.filter((p) => {
       p.t += dt * 0.75;
       if (p.t < 1) return true;
-      const c = cards[p.i]; c.classList.add('lit'); setTimeout(() => c.classList.remove('lit'), 500);
+      const c = wires[p.i].el; c.classList.add('lit'); setTimeout(() => c.classList.remove('lit'), 500);
       return false;
     });
     for (const d of dust) {
@@ -158,20 +161,6 @@ export function initNeural() {
     }
     const tip = {}; place(tip, STEM[2][0], STEM[2][1], 0);
     return tip;
-  }
-
-  // Caminho do tronco do cérebro até um cartão: desce pela medula e vira para o lado.
-  function cordAt(tip, end, t, o) {
-    const turn = 0.72, y0 = end.y - Math.min(34, (end.y - tip.sy) * 0.4);
-    if (t < turn) {
-      const y = tip.sy + (y0 - tip.sy) * t / turn, q = Math.min(1, Math.max(0, (y - tip.sy) / Math.max(1, top - 4 - tip.sy)));
-      o.x = tip.sx + (trunk - tip.sx) * q * q * (3 - 2 * q); o.y = y; // já está no vão quando chega à altura dos cartões
-    } else {
-      const q = (t - turn) / (1 - turn), r = 1 - q;
-      o.x = r * r * trunk + 2 * r * q * trunk + q * q * end.x; o.y = r * r * y0 + 2 * r * q * end.y + q * q * end.y;
-    }
-    o.x += Math.sin(t * 9 - time * 1.4) * 3 * Math.sin(Math.PI * t);
-    return o;
   }
 
   const dot = (img, x, y, r, a) => { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(img, x - r, y - r, r * 2, r * 2); };
@@ -211,12 +200,14 @@ export function initNeural() {
       ctx.stroke();
     });
 
-    // medula até os cartões
-    ctx.strokeStyle = `rgb(${col.warm})`; ctx.lineWidth = 1.2; ctx.globalAlpha = Math.min(1, 0.4 * col.dim);
-    for (const end of ends) {
+    // fios até os cartões
+    ctx.strokeStyle = ctx.fillStyle = `rgb(${col.warm})`;
+    for (const w of wires) {
+      ctx.lineWidth = w.busy ? 1.6 : 1.2; ctx.globalAlpha = Math.min(1, (w.busy ? 0.65 : 0.4) * col.dim);
       ctx.beginPath(); ctx.moveTo(tip.sx, tip.sy);
-      for (let t = 0.03; t < 1; t += 0.03) { cordAt(tip, end, t, p); ctx.lineTo(p.x, p.y); }
-      ctx.lineTo(end.x, end.y); ctx.stroke();
+      for (let t = 0.01; t < 1; t += 0.01) { w.at(tip, t, p, time); ctx.lineTo(p.x, p.y); }
+      w.at(tip, 1, p, time); ctx.lineTo(p.x, p.y); ctx.stroke();
+      if (w.plug) { ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, TAU); ctx.fill(); }
     }
 
     // neurônios
@@ -239,7 +230,7 @@ export function initNeural() {
     for (const s of cord) {
       for (let k = 0; k < 7; k++) {
         const t = s.t - k * 0.014;
-        if (t > 0) { cordAt(tip, ends[s.i], t, p); dot(art.warm, p.x, p.y, 10 - k, 1 - k * 0.13); }
+        if (t > 0) { wires[s.i].at(tip, t, p, time); dot(art.warm, p.x, p.y, 10 - k, 1 - k * 0.13); }
       }
     }
     ctx.globalAlpha = 1;
@@ -247,18 +238,20 @@ export function initNeural() {
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const gone = now - last; last = now;
+    const gone = now - last;
+    if (gone < gap - 4) return;
+    last = now;
     step(Math.max(0, Math.min(0.05, gone / 1000)));
     draw();
     // Computador lento: baixa a resolução do desenho para não travar a digitação.
-    slow = gone > 30 && gone < 500 ? slow + 1 : Math.max(0, slow - 1);
+    slow = gone > gap + 30 && gone < 500 ? slow + 1 : Math.max(0, slow - 1);
     if (slow > 45 && ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.7); slow = 0; measure(); }
   }
   function run() {
     cancelAnimationFrame(raf); raf = 0;
     if (!W || document.hidden) return;
     if (still.matches) { mouse.x = -1e4; look.x = look.y = 0; draw(); return; } // quem pede menos movimento vê a rede parada
-    last = performance.now(); raf = requestAnimationFrame(frame);
+    draw(); last = performance.now(); raf = requestAnimationFrame(frame);
   }
   const wake = (n) => { if (!raf) return; excite = Math.min(1, excite + 0.12 * n); for (let i = 0; i < n; i++) fire(Math.random() * nodes.length | 0, 1); };
 
@@ -266,7 +259,7 @@ export function initNeural() {
   paint();
   for (let i = 0; i < 40; i++) nodes[Math.random() * nodes.length | 0].e = 0.8;
   // Também avisa quando a página de entrada some (a pessoa entrou) ou volta.
-  const sizes = new ResizeObserver(() => { cord = []; measure(); run(); });
+  const sizes = new ResizeObserver(() => { measure(); run(); });
   sizes.observe(home); sizes.observe(spot);
   new MutationObserver(() => { paint(); if (!raf) run(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', run);
@@ -279,6 +272,85 @@ export function initNeural() {
   });
   home.addEventListener('pointerleave', () => { mouse.x = mouse.y = -1e4; look.tx = look.ty = 0; });
   spot.addEventListener('pointerdown', () => { if (raf) { excite = 1; idea(false); idea(true); } });
-  form.addEventListener('input', () => wake(3));
-  form.addEventListener('submit', () => { if (raf) { wake(8); idea(false); idea(false); idea(true); } });
+  return { wake, idea: (spark) => { if (raf) idea(spark); }, reroute: () => { measure(); if (!raf) run(); } };
+}
+
+/* ---------- página de entrada ---------- */
+export function initNeural() {
+  const home = document.getElementById('home'), spot = document.getElementById('brainSpot'), form = document.getElementById('login');
+  const cards = [...home.querySelectorAll('.hpro li')], small = innerWidth < 900;
+  // Com os cartões em duas colunas logo abaixo do cérebro, a medula desce entre elas e se liga a cada cartão.
+  const two = () => {
+    const b = cards.map((c) => c.getBoundingClientRect());
+    return b.length === 4 && b[1].left > b[0].right && Math.abs(b[0].top - spot.getBoundingClientRect().bottom) < 60;
+  };
+  const route = (g) => {
+    if (!two()) return [];
+    const boxes = cards.map((c) => c.getBoundingClientRect()), top = boxes[0].top - g.top, trunk = (boxes[0].right + boxes[1].left) / 2 - g.left;
+    return boxes.map((b, i) => {
+      const end = { x: (i % 2 ? b.left : b.right) - g.left, y: b.top - g.top + b.height / 2 };
+      return { el: cards[i], at: (tip, t, o, time) => cordAt(tip, end, trunk, top, t, o, time) };
+    });
+  };
+  const b = brain({ host: home, canvas: document.getElementById('neural'), spot, count: small ? 480 : 820, dusts: small ? 22 : 46, shift: () => (two() ? 0.2 : 0), route }); // o desvio deixa o tronco perto do vão entre os cartões
+  if (!b) return;
+  form.addEventListener('input', () => b.wake(3));
+  form.addEventListener('submit', () => { b.wake(8); b.idea(false); b.idea(false); b.idea(true); });
+}
+
+// Caminho do tronco do cérebro até um cartão: desce pela medula e vira para o lado.
+function cordAt(tip, end, trunk, top, t, o, time) {
+  const turn = 0.72, y0 = end.y - Math.min(34, (end.y - tip.sy) * 0.4);
+  if (t < turn) {
+    const y = tip.sy + (y0 - tip.sy) * t / turn, q = Math.min(1, Math.max(0, (y - tip.sy) / Math.max(1, top - 4 - tip.sy)));
+    o.x = tip.sx + (trunk - tip.sx) * q * q * (3 - 2 * q); o.y = y; // já está no vão quando chega à altura dos cartões
+  } else {
+    const q = (t - turn) / (1 - turn), r = 1 - q;
+    o.x = r * r * trunk + 2 * r * q * trunk + q * q * end.x; o.y = r * r * y0 + 2 * r * q * end.y + q * q * end.y;
+  }
+  o.x += Math.sin(t * 9 - time * 1.4) * 3 * Math.sin(Math.PI * t);
+}
+
+/* ---------- painel dos agentes ---------- */
+// busy(id): o agente está trabalhando agora? A linha dele fica mais forte e recebe mais sinais.
+export function initAgentBrain(busy) {
+  const host = document.getElementById('hive'), roster = document.getElementById('roster');
+  const route = (g) => {
+    const cards = [...roster.querySelectorAll('.ag')].map((el) => {
+      const b = el.getBoundingClientRect();
+      return { el, l: b.left - g.left, r: b.right - g.left, t: b.top - g.top, h: b.height };
+    });
+    if (!cards.length) return [];
+    const row = cards.filter((c) => Math.abs(c.t - cards[0].t) < 4), many = row.length > 1;
+    const half = many ? (row[1].l - row[0].r) / 2 : 9, rows = [...new Set(cards.map((c) => Math.round(c.t)))];
+    return cards.map((c, i) => {
+      const work = busy(c.el.dataset.id);
+      // Primeira fileira: a linha chega por cima. As outras descem pelo vão do lado do centro e entram pela lateral.
+      if (row.includes(c)) return { el: c.el, busy: work, plug: true, at: wire((c.l + c.r) / 2, c.t, c.t) };
+      const right = many ? (c.l + c.r) / 2 < g.cx - 4 : i % 2 === 0, side = right ? c.r : c.l;
+      // Quanto mais embaixo o cartão, mais longe da lateral desce a linha, para uma não cobrir a outra.
+      const lane = side + (right ? 1 : -1) * half * (many ? 0.7 : 1.6) * rows.indexOf(Math.round(c.t)) / (rows.length - 1);
+      return { el: c.el, busy: work, plug: true, at: wire(lane, row[0].t, c.t + c.h / 2, side) };
+    });
+  };
+  const b = brain({ host, canvas: document.getElementById('agentNeural'), spot: document.getElementById('agentBrain'), count: 420, dusts: 0, gap: 33, shift: () => 0.2, route });
+  // A lista é refeita quando um agente muda de estado ou o acesso muda.
+  if (b) new MutationObserver(b.reroute).observe(roster, { childList: true });
+}
+
+// Curva do tronco até (x, top); se houver lateral, desce reto pelo vão e vira para ela na altura y.
+function wire(x, top, y, side) {
+  const turn = Math.min(12, y - top);
+  return (tip, t, o) => {
+    const a = Math.hypot(x - tip.sx, top - tip.sy), down = y - turn - top, all = side === undefined ? a : a + down + turn;
+    let d = t * all;
+    if (d <= a) {
+      const q = d / a, r = 1 - q, my = (tip.sy + top) / 2;
+      o.x = (r * r * r + 3 * r * r * q) * tip.sx + (3 * r * q * q + q * q * q) * x;
+      o.y = r * r * r * tip.sy + 3 * r * q * my + q * q * q * top;
+    } else if ((d -= a) < down) { o.x = x; o.y = top + d; } else {
+      const q = Math.min(1, (d - down) / turn), r = 1 - q;
+      o.x = (1 - q * q) * x + q * q * side; o.y = r * r * (y - turn) + (1 - r * r) * y;
+    }
+  };
 }

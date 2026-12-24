@@ -75,9 +75,12 @@
         <button class="btn" id="allPlay" type="button">Pausa geral</button>
       </div>
     </div>
-    <div class="kpis" id="kpis"></div>
+    <div class="hive" id="hive">
+    <canvas id="agentNeural" aria-hidden="true"></canvas>
+    <div class="hivetop"><div class="kpis" id="kpis"></div><div class="abrain" id="agentBrain" aria-hidden="true"></div></div>
     <svg id="scene" viewBox="0 0 1280 720" role="img" aria-label="Escritório com mesas à esquerda e área de jogos à direita"></svg>
     <div class="roster" id="roster"></div>
+    </div>
     <div class="feed">
       <div class="feedhead"><h3>Em andamento</h3><button type="button" class="btn mini" id="tkOpen" hidden>Agendar tarefas</button></div>
       <ul id="feed"></ul>
