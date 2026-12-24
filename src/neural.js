@@ -65,17 +65,32 @@ function glow(rgb) {
   return c;
 }
 
+/* ---------- movimento ---------- */
+// Muitos PCs têm as animações do Windows desligadas, e o navegador avisa a página (prefers-reduced-motion).
+// Nesses a rede fica no modo calmo: os sinais correm e os neurônios acendem, mas o cérebro não gira nem segue o mouse.
+// Quem quiser liga o movimento completo no botão da entrada; a escolha vale para este navegador.
+const MOVE = 'sm-movimento', less = matchMedia('(prefers-reduced-motion: reduce)');
+let full = false;
+try { full = localStorage.getItem(MOVE) === 'completo'; } catch { /* navegador sem armazenamento */ }
+const calm = () => less.matches && !full;
+const onMove = []; // redesenhar quando o modo muda
+function setMove(v) {
+  full = v;
+  try { if (v) localStorage.setItem(MOVE, 'completo'); else localStorage.removeItem(MOVE); } catch { /* vale até fechar */ }
+  onMove.forEach((f) => f());
+}
+less.addEventListener('change', () => onMove.forEach((f) => f()));
+
 /* ---------- vida ---------- */
 // host: área desenhada; spot: lugar do cérebro; route(g): lista de fios { el, busy, at(tip, t, o, time) }, com t de 0 (cérebro) a 1 (cartão).
 // gap: tempo mínimo entre quadros, em ms (0 = todos os que a tela mostrar).
 function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const { nodes, links } = buildBrain(count);
   const dust = Array.from({ length: dusts }, () => ({ x: Math.random(), y: Math.random(), a: Math.random() * TAU, v: 4 + Math.random() * 7 }));
   let col, art, W = 0, H = 0, ratio = 1, cx = 0, cy = 0, R = 0, wires = [];
-  let pulses = [], cord = [], raf = 0, last = 0, time = 0, nextFire = 0, nextIdea = 1.5, nextCord = 1, excite = 0, slow = 0;
+  let pulses = [], cord = [], raf = 0, last = 0, time = 0, pose = 0, nextFire = 0, nextIdea = 1.5, nextCord = 1, excite = 0, slow = 0;
   const look = { x: 0, y: 0, tx: 0, ty: 0 }, mouse = { x: -1e4, y: -1e4 };
 
   function paint() {
@@ -118,9 +133,11 @@ function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }
   }
 
   function step(dt) {
+    const quiet = calm();
+    if (quiet) dt *= 0.6; else pose += dt; // time: sinais; pose: giro, respiração e balanço dos fios
     time += dt;
     excite = Math.max(0, excite - dt * 0.5);
-    look.x += (look.tx - look.x) * Math.min(1, dt * 2.5); look.y += (look.ty - look.y) * Math.min(1, dt * 2.5);
+    if (!quiet) look.x += (look.tx - look.x) * Math.min(1, dt * 2.5); if (!quiet) look.y += (look.ty - look.y) * Math.min(1, dt * 2.5);
     if (time > nextFire) { fire(Math.random() * nodes.length | 0); nextFire = time + (0.05 + Math.random() * 0.22) / (1 + excite * 3); }
     if (time > nextIdea) { idea(); nextIdea = time + (2.2 + Math.random() * 3) / (1 + excite * 4); }
     if (wires.length && time > nextCord) { cord.push({ i: pick(), t: 0 }); nextCord = time + (0.7 + Math.random() * 1.3) / (1 + excite * 3); }
@@ -138,23 +155,23 @@ function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }
       const c = wires[p.i].el; c.classList.add('lit'); setTimeout(() => c.classList.remove('lit'), 500);
       return false;
     });
-    for (const d of dust) {
+    if (!quiet) for (const d of dust) {
       d.a += (Math.random() - 0.5) * dt * 1.5;
       d.x = (d.x + Math.cos(d.a) * d.v * dt / W + 1) % 1; d.y = (d.y + Math.sin(d.a) * d.v * dt / H + 1) % 1;
     }
   }
 
   function project() {
-    const yaw = 0.42 + Math.sin(time * 0.23) * 0.42 + look.x * 0.45, tilt = -0.08 + Math.sin(time * 0.31) * 0.07 + look.y * 0.25;
+    const yaw = 0.42 + Math.sin(pose * 0.23) * 0.42 + look.x * 0.45, tilt = -0.08 + Math.sin(pose * 0.31) * 0.07 + look.y * 0.25;
     const ca = Math.cos(yaw), sa = Math.sin(yaw), cb = Math.cos(tilt), sb = Math.sin(tilt);
-    const breath = 1 + Math.sin(time * 1.25) * 0.018, reach = R * 0.55;
+    const breath = 1 + Math.sin(pose * 1.25) * 0.018, reach = R * 0.55;
     const place = (o, x, y, z) => {
       const x1 = x * ca - z * sa, z1 = x * sa + z * ca, y1 = y * cb - z1 * sb, z2 = y * sb + z1 * cb;
       const k = 3.6 / (3.6 + z2);
       o.sx = cx + x1 * k * R; o.sy = cy + y1 * k * R; o.d = Math.min(1, Math.max(0, 0.5 - z2 * 0.55)); // d: 1 perto, 0 longe
     };
     for (const n of nodes) {
-      const w = breath + Math.sin(time * 1.7 + n.ph) * 0.008 + n.e * 0.02;
+      const w = breath + Math.sin(pose * 1.7 + n.ph) * 0.008 + (calm() ? 0 : n.e * 0.02);
       place(n, n.x * w, n.y * w, n.z * w);
       const m = Math.hypot(n.sx - mouse.x, n.sy - mouse.y);
       n.near = m < reach ? (1 - m / reach) * 0.55 : 0;
@@ -205,8 +222,8 @@ function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }
     for (const w of wires) {
       ctx.lineWidth = w.busy ? 1.6 : 1.2; ctx.globalAlpha = Math.min(1, (w.busy ? 0.65 : 0.4) * col.dim);
       ctx.beginPath(); ctx.moveTo(tip.sx, tip.sy);
-      for (let t = 0.01; t < 1; t += 0.01) { w.at(tip, t, p, time); ctx.lineTo(p.x, p.y); }
-      w.at(tip, 1, p, time); ctx.lineTo(p.x, p.y); ctx.stroke();
+      for (let t = 0.01; t < 1; t += 0.01) { w.at(tip, t, p, pose); ctx.lineTo(p.x, p.y); }
+      w.at(tip, 1, p, pose); ctx.lineTo(p.x, p.y); ctx.stroke();
       if (w.plug) { ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, TAU); ctx.fill(); }
     }
 
@@ -230,7 +247,7 @@ function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }
     for (const s of cord) {
       for (let k = 0; k < 7; k++) {
         const t = s.t - k * 0.014;
-        if (t > 0) { wires[s.i].at(tip, t, p, time); dot(art.warm, p.x, p.y, 10 - k, 1 - k * 0.13); }
+        if (t > 0) { wires[s.i].at(tip, t, p, pose); dot(art.warm, p.x, p.y, 10 - k, 1 - k * 0.13); }
       }
     }
     ctx.globalAlpha = 1;
@@ -250,7 +267,6 @@ function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }
   function run() {
     cancelAnimationFrame(raf); raf = 0;
     if (!W || document.hidden) return;
-    if (still.matches) { mouse.x = -1e4; look.x = look.y = 0; draw(); return; } // quem pede menos movimento vê a rede parada
     draw(); last = performance.now(); raf = requestAnimationFrame(frame);
   }
   const wake = (n) => { if (!raf) return; excite = Math.min(1, excite + 0.12 * n); for (let i = 0; i < n; i++) fire(Math.random() * nodes.length | 0, 1); };
@@ -263,7 +279,6 @@ function brain({ host: home, canvas, spot, count, dusts, gap = 0, shift, route }
   sizes.observe(home); sizes.observe(spot);
   new MutationObserver(() => { paint(); if (!raf) run(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', run);
-  still.addEventListener('change', run);
   home.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch' || !W) return; // o mouse pode mexer antes de a página ser medida
     const h = home.getBoundingClientRect();
@@ -294,6 +309,10 @@ export function initNeural() {
   };
   const b = brain({ host: home, canvas: document.getElementById('neural'), spot, count: small ? 480 : 820, dusts: small ? 22 : 46, shift: () => (two() ? 0.2 : 0), route }); // o desvio deixa o tronco perto do vão entre os cartões
   if (!b) return;
+  const btn = document.getElementById('moveBtn');
+  const label = () => { btn.hidden = !less.matches; btn.textContent = full ? 'Reduzir movimento' : 'Ligar movimento completo'; };
+  btn.addEventListener('click', () => setMove(!full));
+  onMove.push(label); label();
   form.addEventListener('input', () => b.wake(3));
   form.addEventListener('submit', () => { b.wake(8); b.idea(false); b.idea(false); b.idea(true); });
 }
