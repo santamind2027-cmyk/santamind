@@ -42,14 +42,6 @@ main{padding:16px max(2.5vw,16px);max-width:1600px;margin:0 auto}
 .ag b{display:block;font-size:14px}
 .ag small{font-size:12.5px;font-weight:600}
 .st-work{color:var(--accent)}.st-play{color:var(--warn)}
-.feed{padding:14px 16px 16px;border-top:1px solid var(--line)}
-.feed h3{font-size:16px;margin-bottom:8px}
-.feed ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.feed li{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--bg)}
-.feed li span:first-child{font-weight:700;font-size:13px;color:var(--muted)}
-.tag{font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--orange);color:var(--on-lime)}
-.tag.ok{background:var(--lime)}
-.feed .empty{color:var(--muted);font-size:14px}
 /* chat: só aparece como conversa direta, aberta pelo menu do agente */
 .chat{display:none;flex-direction:column}
 .chead{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -362,10 +354,7 @@ body.modal{overflow:hidden}
 .pro .ag .st-play{color:var(--muted)}
 .pro .av.ico{border-radius:10px;background:var(--accent-bg);color:var(--accent);display:grid;place-items:center;flex:none}
 .pro .ag .mbadge{top:12px;right:12px;left:auto}
-.pro .feed{padding:16px 20px 20px}
-.pro .feed li{border:1px solid var(--line)}
 .pro .chead .av.ico{border-radius:10px}
-.pro .tag{background:var(--warn-bg);color:var(--warn)}
 
 /* rede neural do painel (src/neural.js): cérebro entre os números e uma linha por agente, atrás dos cartões */
 #agentNeural,.abrain{display:none}
@@ -488,10 +477,6 @@ body.modal{overflow:hidden}
 
 /* tarefas agendadas dos agentes */
 .feedhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.feedhead h3{margin:0}
-.feed li{grid-template-columns:minmax(90px,170px) minmax(0,1fr) auto}
-.feed .task b{display:block;font-size:14px}.feed .task small{color:var(--muted);font-size:13px}.feed .task small.pwarn{color:var(--warn)}
-.feed .task.new{border:1px solid var(--warn)}
-.pro .tag.plan{background:var(--surface);color:var(--muted)}
 .bang{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;border-radius:50%;background:var(--orange);color:var(--on-lime);font:800 14px/1 Inter,sans-serif}
 .pro .ag .bang{position:absolute;top:10px;right:10px;margin:0;width:24px;height:24px;font-size:16px}
 .pro .ag .bang+.mbadge{right:42px}
@@ -512,7 +497,6 @@ body.modal{overflow:hidden}
 .tkweek i{display:grid;place-items:center;min-width:46px;min-height:38px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--muted);font-style:normal;font-size:13px;font-weight:700}
 .tkweek input:checked+i{background:var(--lime);border-color:var(--lime);color:var(--on-lime)}.tkweek input:focus-visible+i{outline:2px solid var(--text);outline-offset:2px}
 .tkitem .brow{align-items:center}
-@media(max-width:560px){.feed li{grid-template-columns:minmax(0,1fr) auto}.feed li span:first-child{grid-column:1/-1}}
 
 /* Escolha do estilo (claro ou escuro) */
 .themes{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,300px));gap:12px}
@@ -522,3 +506,38 @@ body.modal{overflow:hidden}
 .themes span{display:flex;align-items:center;gap:8px}.themes input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
 .themes svg{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
 @media(min-width:901px){.pro:not(.nomenu) #themeBtn{order:21;margin-top:6px}}
+
+/* fila de tarefas do painel */
+.fila{margin:16px 20px 20px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:12px 20px;flex-wrap:wrap;padding:16px 20px}.fhead h3{font-size:19px}
+.ftools{display:flex;gap:8px;flex-wrap:wrap}
+.ftools input,.fpanel select{min-height:40px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:15px}
+.ftools input{flex:1 1 200px;width:220px}#ffilter.on{border-color:var(--accent);color:var(--accent)}
+.fpanel{display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding:0 20px 16px}.fpanel[hidden]{display:none}.fpanel label{display:grid;gap:6px;font-size:13px;font-weight:700}
+.ftable{width:100%;border-collapse:collapse;font-size:14px}
+.ftable th{text-align:left;padding:10px 12px;font-size:13px;font-weight:600;color:var(--muted);border-block:1px solid var(--line)}
+.ftable td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ftable th:first-child,.ftable td:first-child{padding-left:20px}.ftable td:last-child{padding-right:16px;text-align:right}
+.ftable tr[data-id]{cursor:pointer;transition:background .15s}.ftable tr[data-id]:hover{background:var(--raised)}
+.ftask button{display:block;padding:0;border:0;background:none;color:var(--text);font-weight:700;text-align:left}.ftask small{color:var(--muted);font-size:13px}
+.office .fag svg{display:inline-block;width:18px;height:18px;vertical-align:-4px;margin-right:8px;color:var(--accent)}
+.fprio{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12.5px;font-weight:700;background:var(--mute-bg);color:var(--muted)}
+.fprio.p-alta{background:var(--danger-bg);color:var(--danger)}.fprio.p-media{background:var(--warn-bg);color:var(--warn)}
+.fst{white-space:nowrap;color:var(--muted);font-weight:600}.fst::before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:currentColor;vertical-align:2px}
+.fst.s-pendente{color:var(--warn)}.fst.s-andamento{color:var(--accent)}
+.fmore details{position:relative;display:inline-block}.fmore summary{list-style:none;display:grid;place-items:center;width:40px;height:36px;border-radius:8px;cursor:pointer;color:var(--muted);letter-spacing:1px}.fmore summary::-webkit-details-marker{display:none}
+.fmore summary:hover{background:var(--mute-bg);color:var(--text)}
+.fmore details div{position:absolute;right:0;top:100%;z-index:20;display:grid;min-width:210px;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.fmore details button{padding:9px 12px;border:0;border-radius:6px;background:none;color:var(--text);text-align:left}.fmore details button:hover{background:var(--raised)}
+/* nas últimas linhas o menu abre para cima, para não sair da tela */
+.ftable tr:nth-child(n+3):nth-last-child(-n+2) details div{top:auto;bottom:100%}
+.fempty td{padding:20px;color:var(--muted)}
+.ffoot{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:8px 20px;font-size:13.5px;color:var(--muted)}.ffoot button{padding:6px 0;border:0;background:none;color:var(--accent);font-weight:600}
+@media(max-width:760px){
+  .fila{margin:12px}.fhead{padding:14px}.ftools{width:100%}.ftools .btn{flex:1}.ftools input{flex-basis:100%}.fpanel{padding:0 14px 14px}
+  .ftable thead{display:none}.ftable,.ftable tbody{display:block}
+  .ftable tr{display:grid;grid-template-columns:auto auto 1fr;gap:8px 12px;align-items:center;position:relative;padding:14px;border-bottom:1px solid var(--line)}.ftable tr:first-child{border-top:1px solid var(--line)}
+  .ftable td,.ftable td:first-child,.ftable td:last-child{padding:0;border:0}
+  .ftable .ftask{grid-column:1/-1;padding-right:44px}.ftable .fag{grid-column:1/-1}.ftable .fmore{position:absolute;top:8px;right:8px}
+  .ftable .fempty td{grid-column:1/-1}.ffoot{padding:8px 14px}
+}

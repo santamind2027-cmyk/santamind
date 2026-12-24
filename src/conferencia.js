@@ -9,7 +9,7 @@ const iso = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Pau
 
 /* ---------- tela ---------- */
 const LABEL = { so_rooming: 'Não achei no TOTVS', so_totvs: 'Não está no rooming list neste período', sem_dados: 'O TOTVS ainda não trouxe esta data', verificar: 'Conferir o valor na planilha', sem_pagamento: 'Nenhum pagamento no TOTVS', ja_entrou: 'Já fez check-in: o TOTVS não lista mais os pagamentos' };
-let ready = false, list = [], view = 'todas', turn = 0;
+let ready = false, list = [], view = 'todas', wanted = '', turn = 0;
 
 const TEXT = {
   dif: (x) => `Pago não bate: TOTVS tem ${brl(Math.abs(x.diff))} a ${x.diff > 0 ? 'mais' : 'menos'} que a planilha`,
@@ -61,7 +61,7 @@ async function run() {
     if (last < cover.start || from > cover.end) { $('pmsg').textContent = `Os dados do TOTVS vão de ${br(cover.start)} a ${br(cover.end)}. Escolha um período dentro dessas datas.`; return; }
     const r = await api.roomingPeriod(from, last);
     if (mine !== turn) return;
-    list = compare(r.reservas, rows, from, to, cover, revenue.rows); view = 'todas';
+    list = compare(r.reservas, rows, from, to, cover, revenue.rows); view = VIEWS.some(([k]) => k === wanted) ? wanted : 'todas'; wanted = '';
     const when = new Date(sync.synced_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const warn = [
       !revenue.sync && 'A diária ainda não chegou: atualize o script no PMS e clique em Atualizar agora.',
@@ -76,8 +76,9 @@ async function run() {
   } catch (e) { if (mine === turn) $('pmsg').textContent = `Não consegui conferir: ${e.message}`; }
 }
 
-// day: dia de chegada vindo de uma tarefa agendada.
-export function openConferencia(day) {
+// day e group: dia de chegada e grupo de situação vindos da fila de tarefas.
+export function openConferencia(day, group) {
+  wanted = group || '';
   if (ready) {
     if (day) { $('pfrom').value = day; $('pto').value = ''; run(); }
     return;

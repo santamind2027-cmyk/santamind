@@ -75,14 +75,14 @@ Por isso a função `mail` é publicada com `verify_jwt` desligado: ela confere 
 
 ## Tarefas agendadas dos agentes
 
-O quadro **Em andamento** (`src/tarefas.js`) mostra o que está rodando, as tarefas agendadas e, com um **!**, os resultados que a pessoa ainda não abriu. O **!** aparece também no cartão do agente.
+A **Fila de tarefas** (`src/fila.js`) junta o que o hub já sabe, sem IA: agentes respondendo agora, tarefas agendadas e seus resultados (`src/tarefas.js`), e-mails não lidos e contratos sem assinatura. Tem busca, filtros e ações por linha. Um **!** marca resultado que a pessoa ainda não abriu, na fila e no cartão do agente. Prioridade alta: pagamento em falta, valor que não bate, busca com erro, e-mail urgente ou contrato com check-in em até 7 dias.
 Em **Agendar tarefas**, cada pessoa liga as suas e escolhe os dias da semana, os horários e de quando são as chegadas: hoje, amanhã ou o próximo dia da semana (contando hoje). Nenhuma usa IA:
 
 - **Conferir reservas** (Reservas, só administradores): a mesma conferência da tela Pagamentos (`_shared/conferencia.js`, usado pela tela e pelo servidor).
 - **Gerar rooming list** (Estada): conta as chegadas do dia. Ao abrir, a lista é lida de novo na planilha, pronta para imprimir ou exportar.
 
 Os horários ficam em `agent_tasks`, que guarda só contagens. O `pg_cron` roda `agent_tasks_tick()` a cada 5 minutos e chama a função `tasks` com uma senha do cofre (`tasks_cron_secret`);
-por isso ela é publicada com `verify_jwt` desligado e confere o login ou essa senha por conta própria. A varredura de e-mail aparece no mesmo quadro, mas é configurada na tela E-mail.
+por isso ela é publicada com `verify_jwt` desligado e confere o login ou essa senha por conta própria. A varredura de e-mail aparece na mesma fila, mas é configurada na tela E-mail.
 
 ## Disponibilidade no motor de reservas
 

@@ -81,10 +81,17 @@
     <svg id="scene" viewBox="0 0 1280 720" role="img" aria-label="Escritório com mesas à esquerda e área de jogos à direita"></svg>
     <div class="roster" id="roster"></div>
     </div>
-    <div class="feed">
-      <div class="feedhead"><h3>Em andamento</h3><button type="button" class="btn mini" id="tkOpen" hidden>Agendar tarefas</button></div>
-      <ul id="feed"></ul>
-    </div>
+    <section class="fila" aria-labelledby="ftitle">
+      <div class="fhead"><h3 id="ftitle">Fila de tarefas</h3>
+        <div class="ftools"><input id="fq" type="search" placeholder="Buscar tarefa…" aria-label="Buscar tarefa"><button type="button" class="btn" id="ffilter" aria-expanded="false" aria-controls="fpanel">Filtros</button><button type="button" class="btn" id="tkOpen" hidden>Agendar tarefas</button></div>
+      </div>
+      <div class="fpanel" id="fpanel" hidden>
+        <label>Agente<select id="fagent"></select></label><label>Prioridade<select id="fprio"></select></label><label>Status<select id="fstatus"></select></label>
+        <button type="button" class="btn" id="fclear">Limpar</button>
+      </div>
+      <table class="ftable"><thead><tr><th>Tarefa</th><th>Agente</th><th>Prioridade</th><th>Status</th><th><span class="sr">Ações</span></th></tr></thead><tbody id="feed"></tbody></table>
+      <div class="ffoot"><span id="fcount" aria-live="polite"></span><button type="button" id="fmore" hidden>Mostrar mais</button></div>
+    </section>
   </section>
   <div class="chat-back" id="chatBack" hidden></div>
   <div class="agmenu card" id="agMenu" role="dialog" aria-modal="true" aria-labelledby="amTitle" hidden></div>

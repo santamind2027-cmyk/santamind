@@ -15,7 +15,8 @@ import { GESTAO, openGestao } from './gestao.js';
 import { ESTADA, openEstada } from './estada.js';
 import { initNeural, initAgentBrain } from './neural.js';
 import { initTheme, loadTheme } from './tema.js';
-import { clearTasks, hasTasks, initTasks, loadTasks, mailOpened, menuItems, openTasks, pending, seeTask, taskRows } from './tarefas.js';
+import { hasTasks, initTasks, loadTasks, mailOpened, menuItems, openTasks, pending, seeTask, taskItems } from './tarefas.js';
+import { initQueue, setQueue } from './fila.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,6 +39,7 @@ const ICON = {
   estada: '<path d="M4 17a8 8 0 0 1 16 0zM2.5 20h19M12 9V6M10 6h4"/>',
   docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
 };
+const lineIcon = (id) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ICON.hub}</svg>`;
 const ico = (id, size) => `<span class="av ico" style="width:${size}px;height:${size}px"><svg viewBox="0 0 24 24" width="${Math.round(size * .55)}" height="${Math.round(size * .55)}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ICON.hub}</svg></span>`;
 const STALE_MS = 3 * 60 * 1000; // "trabalhando" sem atualização há 3 min volta a ser "jogando"
 
@@ -106,6 +108,29 @@ const hubAv = `<span class="av" style="background:#00142F;border:2px solid #BEE1
 const stText = (s) => (PRO ? (s === 'work' ? 'Em atividade' : 'Disponível') : (s === 'work' ? 'Trabalhando' : 'Jogando'));
 const agentName = (id) => (id === 'hub' ? HUB.name : AG.find((a) => a.id === id)?.name || id);
 
+/* ---------- fila de tarefas ---------- */
+// Junta o que o hub já sabe: agentes respondendo agora, tarefas agendadas, e-mails não lidos e contratos sem assinatura.
+function queueItems(working) {
+  const go = (hash) => () => { location.hash = hash; };
+  const tasks = DEMO ? [] : taskItems(), busy = new Set(tasks.filter((x) => x.status === 'andamento').map((x) => x.agent));
+  const list = working.filter((a) => !busy.has(a.id)).map((a) => ({ id: `work:${a.id}`, title: st.agents[a.id].task || 'Respondendo', sub: `Desde ${new Date(st.agents[a.id].since || Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+    agent: a.id, prio: 'media', status: 'andamento', open: () => openMenu(a.id), acts: [['Abrir agente', () => openMenu(a.id)]] }));
+  if (!DEMO && can('email') && st.unseen) list.push({ id: 'mail', title: `${st.unseen} ${st.unseen === 1 ? 'e-mail não lido' : 'e-mails não lidos'}`, sub: 'Na sua caixa de entrada', agent: 'email', prio: 'media', status: 'pendente', open: go('email'), acts: [['Abrir E-mail', go('email')]] });
+  if (!DEMO && can('grupos')) (st.contracts || []).forEach((c) => {
+    const days = c.checkin ? Math.round((Date.parse(c.checkin) - Date.parse(todayBr())) / 86400000) : null;
+    const open = () => { st.openFind = c.client; location.hash = 'gestao-contratos'; };
+    list.push({ id: `contrato:${c.id}`, title: c.status === 'enviado' ? 'Contrato aguardando assinatura' : 'Contrato em rascunho', sub: `${c.client || 'Sem nome'}, ${c.checkin ? `check-in em ${c.checkin.split('-').reverse().join('/')}` : 'sem data de check-in'}`,
+      agent: 'grupos', prio: days == null || days > 30 ? 'baixa' : days > 7 ? 'media' : 'alta', status: 'pendente', order: c.checkin || '9', open, acts: [['Abrir contrato', open]] });
+  });
+  return [...list, ...tasks];
+}
+const todayBr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+async function loadContracts() {
+  const who = st.user?.id;
+  if (!can('grupos')) { st.contracts = []; return; }
+  try { const list = await api.openContracts(todayBr()); if (st.user?.id === who) { st.contracts = list; render(); } } catch (e) { console.error(e); /* a fila funciona sem isto */ }
+}
+
 function render() {
   const team = mine();
   const w = team.filter((a) => st.agents[a.id].state === 'work');
@@ -122,9 +147,7 @@ function render() {
     const badge = a.id === 'email' && st.unseen ? `<span class="mbadge" title="${st.unseen} e-mail(s) não lido(s)">✉ ${st.unseen > 99 ? '99+' : st.unseen}</span>` : '';
     return `<button type="button" class="ag" data-id="${a.id}" title="Funções de ${esc(a.name)}">${avatar(a, 34)}${!DEMO && pending(a.id) ? '<i class="bang" role="img" aria-label="Tem tarefa para ver" title="Tem tarefa para ver">!</i>' : ''}${badge}<span><b>${esc(a.name)}</b><small class="role">${esc(a.role)}</small><small class="st-${s}">● ${stText(s)}</small></span></button>`;
   }).join('');
-  const feed = [...w.map((a) => `<li><span>${esc(a.name)}</span><span>${esc(st.agents[a.id].task || 'Trabalhando')}</span><span class="tag">Em análise</span></li>`), ...(DEMO ? [] : taskRows())].join('')
-    || `<li class="empty">Nenhuma tarefa em andamento nem agendada.${DEMO ? '' : ' Clique em Agendar tarefas para escolher os horários.'}</li>`;
-  if ($('feed')._html !== feed) { $('feed').innerHTML = feed; $('feed')._html = feed; }
+  setQueue(queueItems(w));
   const cur = st.sel === 'hub' ? HUB : AG.find((a) => a.id === st.sel);
   const cs = st.sel === 'hub' ? null : st.agents[st.sel].state;
   const direct = $('chat').classList.contains('direct');
@@ -180,9 +203,10 @@ addEventListener('mail-unseen', (e) => showUnseen(e.detail));
 setInterval(checkMail, 5 * 60 * 1000);
 
 /* ---------- tarefas agendadas ---------- */
+initQueue({ name: agentName, icon: lineIcon, canSchedule: () => !DEMO });
 if (!DEMO) {
-  initTasks({ can, isAdmin: () => st.isAdmin, name: agentName, onChange: render, open: (screen, day) => { st.openDay = day; location.hash = screen; } });
-  const refresh = () => { if (st.user && !document.hidden) loadTasks(); };
+  initTasks({ can, isAdmin: () => st.isAdmin, name: agentName, onChange: render, open: (screen, day, view) => { st.openDay = day; st.openView = view; location.hash = screen; } });
+  const refresh = () => { if (st.user && !document.hidden) { loadTasks(); loadContracts(); } };
   setInterval(refresh, 60 * 1000);
   document.addEventListener('visibilitychange', refresh);
 }
@@ -359,13 +383,15 @@ function route() {
   $('goOffice').classList.toggle('here', h === 'escritorio');
   if (settings) { openSettings(); drawAgentSettings(); }
   if (drive) openDrive(st.isAdmin);
-  const day = st.openDay; st.openDay = null; // dia vindo de uma tarefa agendada
+  const day = st.openDay, view = st.openView; st.openDay = st.openView = null; // dia vindo de uma tarefa agendada
   if (mail) { openMail(); mailOpened(); }
   if (cons) openConsulta();
   if (disp) openDisponibilidade();
   if (insta) openInsta();
+  if (contr && st.openFind) { $('kq').value = st.openFind; $('kst').value = 'abertos'; }
+  st.openFind = null;
   if (contr) openContrato(st.isAdmin, h === 'gestao-contratos' ? 'list' : 'form');
-  if (conf) openConferencia(day);
+  if (conf) openConferencia(day, view);
   if (gest) openGestao(h);
   if (est) openEstada(h, day);
   if (!inApp || settings || drive || mail || cons || disp || insta || contr || conf || gest || est) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
@@ -392,7 +418,7 @@ async function enterApp(user) {
     api.watchStatus(applyStatus);
     checkMail();
     $('tkOpen').hidden = false;
-    loadTasks();
+    loadTasks(); loadContracts();
   }
   AG.forEach((a) => place(a, false));
   const h = location.hash.slice(1), adminOnly = h === 'configuracoes' || h === 'pagamentos';
