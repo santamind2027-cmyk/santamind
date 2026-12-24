@@ -1,4 +1,4 @@
-// Tarefas agendadas dos agentes: a lista "Em andamento" do painel, o "!" de resultado novo e a janela de horários.
+// Tarefas agendadas dos agentes: as linhas delas na fila do painel (fila.js), o "!" de resultado novo e a janela de horários.
 // Nenhuma tarefa daqui usa IA; a varredura de e-mail é configurada na tela E-mail e só aparece junto.
 import * as api from './api.js';
 
@@ -66,26 +66,52 @@ export async function loadTasks() {
   if (!opts) return;
   try { rows = await api.loadTasks(); opts.onChange(); } catch (e) { console.error(e); /* o painel funciona sem isto */ }
 }
-export function clearTasks() { rows = {}; if ($('tkDialog').open) $('tkDialog').close(); }
 
-// Linhas do painel: primeiro o que tem resultado para ver, depois as próximas, pela hora.
-export function taskRows() {
-  return kinds().filter((k) => rows[k] && (rows[k].enabled || isNew(k, rows[k]))).map((k) => {
-    const t = TASKS[k], r = rows[k], fresh = isNew(k, r), run = running(k, r), nx = r.enabled && r.times.length ? next(r.times, r.weekdays) : null, last = r.last_result;
-    const day = last?.dia ? ` de ${br(last.dia)}` : '';
-    const dead = !run && r.running_at;
-    const title = fresh ? `${t.title}${day}` : t.day == null ? t.title : `${t.title} de ${target(r)}`;
-    const info = [
-      fresh && `${resultText(k, last)}. Feito ${when(r.last_run_at)}.`,
-      dead && 'A última busca foi interrompida.',
-      fresh && nx && `Próxima ${nx.text}.`,
-      !fresh && last && `Última: ${when(r.last_run_at)}, ${last.erro ? 'não deu certo' : resultText(k, last)}.`,
-    ].filter(Boolean).join(' ');
-    const tag = run ? '<span class="tag">Rodando</span>'
-      : fresh ? `<button type="button" class="btn mini pri" data-see="${k}" aria-label="Ver resultado: ${esc(title)}">Ver</button>`
-        : `<span class="tag plan">Agendada: ${esc(nx?.text || 'sem horário')}</span>`;
-    return { sort: fresh ? '' : nx?.key || '9', html: `<li class="task${fresh ? ' new' : ''}"><span>${esc(opts.name(t.agent))}</span><span><b>${fresh ? '<i class="bang" role="img" aria-label="Resultado novo">!</i>' : ''}${esc(title)}</b><small${fresh && last.erro ? ' class="pwarn"' : ''}>${esc(info)}</small></span>${tag}</li>` };
-  }).sort((a, b) => a.sort.localeCompare(b.sort)).map((x) => x.html);
+// Um resultado vira uma ou mais linhas da fila: [título, prioridade, grupo que a tela abre].
+const FINDINGS = {
+  pagamentos: (r, d) => [
+    r.falta && [`${n(r.falta, 'reserva', 'reservas')} com pagamento em falta`, 'alta', 'falta'],
+    r.dif && [`${n(r.dif, 'reserva', 'reservas')} com valor que não bate`, 'alta', 'dif'],
+    r.verificar && [`${n(r.verificar, 'reserva', 'reservas')} para conferir à mão`, 'media', 'verificar'],
+    !(r.falta || r.dif || r.verificar) && [r.todas ? `Reservas de ${d} conferidas: tudo certo` : `Nenhuma reserva chegando em ${d}`, 'baixa', 'todas'],
+  ],
+  chegadas: (r, d) => [[r.quartos ? `Rooming list de ${d} pronto` : `Nenhuma chegada em ${d}`, r.quartos ? 'media' : 'baixa']],
+  email: (r) => [r.novos > 0 && [`${n(r.novos, 'e-mail novo lido', 'e-mails novos lidos')} pela IA`, r.urgente ? 'alta' : 'media']],
+};
+const OLD_MS = 2 * 86400000; // resultado já visto sai da fila depois disso
+
+// Tarefas agendadas para a fila do painel: o que está rodando, os resultados e a próxima vez de cada uma.
+export function taskItems() {
+  return kinds().filter((k) => rows[k]).flatMap((k) => {
+    const t = TASKS[k], r = rows[k], fresh = isNew(k, r), run = running(k, r), last = r.last_result, nx = r.enabled && r.times.length ? next(r.times, r.weekdays) : null;
+    const title = t.day == null ? t.title : `${t.title} de ${target(r)}`;
+    const hours = [k === 'email' ? 'Mudar horários' : 'Mudar dias e horários', () => (k === 'email' ? opts.open('email') : openTasks(t.agent))];
+    const again = k !== 'email' && !run && ['Rodar agora', () => runFromQueue(k)];
+    const base = { agent: t.agent };
+    const list = [];
+    if (run) list.push({ ...base, id: `${k}:run`, title, sub: 'Buscando agora', prio: 'media', status: 'andamento', open: () => opts.open(t.screen), acts: [hours] });
+    if (failed[k]) list.push({ ...base, id: `${k}:fail`, title: `${t.title}: não consegui rodar`, sub: failed[k], prio: 'alta', status: 'pendente', open: () => openTasks(t.agent), acts: [again, hours].filter(Boolean) });
+    if (last && (fresh || Date.now() - new Date(r.last_run_at) < OLD_MS)) {
+      const day = last.dia ? br(last.dia) : '', see = fresh && ['Marcar como vista', () => markSeen(k)];
+      const found = last.erro ? [[`${t.title}: não deu certo`, 'alta']] : FINDINGS[k](last, day).filter(Boolean);
+      found.forEach(([name, prio, view], i) => {
+        const open = () => seeTask(k, view), done = `Feito ${when(r.last_run_at)}`;
+        list.push({ ...base, id: `${k}:${view || i}`, title: name, prio, status: fresh ? 'pendente' : 'vista', bang: fresh, open, acts: [['Abrir', open], see, again, hours].filter(Boolean),
+          sub: last.erro ? `${last.erro} ${done}` : k === 'pagamentos' ? `${n(last.todas, 'reserva conferida', 'reservas conferidas')}, chegada em ${day}${last.totvs ? `. TOTVS sem atualizar desde ${when(last.totvs)}` : ''}. ${done}` : `${resultText(k, last)}. ${done}` });
+      });
+    }
+    if (nx && !run) list.push({ ...base, id: `${k}:next`, title, sub: `Agendada para ${nx.text}${r.running_at ? '. A última busca foi interrompida' : ''}`, prio: 'baixa', status: 'agendada', order: nx.key, open: hours[1], acts: [again, hours].filter(Boolean) });
+    return list;
+  });
+}
+// "Rodar agora" pela fila usa o dia que está salvo na tarefa.
+let failed = {};
+async function runFromQueue(k) {
+  const r = rows[k];
+  delete failed[k];
+  r.running_at = new Date().toISOString(); opts.onChange();
+  try { await api.runTask(k, r.day_offset, r.target_dow); } catch (e) { failed[k] = e.message; r.running_at = null; }
+  await loadTasks(); opts.onChange();
 }
 
 // Itens do menu do agente: os resultados novos vêm primeiro.
@@ -99,10 +125,10 @@ function markSeen(kind) {
   r.seen_at = r.last_run_at; opts.onChange();
   api.seeTask(kind, r.last_run_at).catch((e) => console.error(e));
 }
-export function seeTask(kind) {
+export function seeTask(kind, view) {
   const day = rows[kind]?.last_result?.dia;
   markSeen(kind);
-  opts.open(TASKS[kind].screen, day);
+  opts.open(TASKS[kind].screen, day, view);
 }
 // A caixa de e-mail é uma só: abrir a tela já conta como visto.
 export const mailOpened = () => markSeen('email');
@@ -171,11 +197,10 @@ async function runNow(btn, box) {
   loadTasks();
 }
 
-// o: { can(agente), isAdmin(), name(agente), onChange(), open(tela, dia) }
+// o: { can(agente), isAdmin(), name(agente), onChange(), open(tela, dia, grupo) }
 export function initTasks(o) {
   opts = o;
   const box = (e) => e.target.closest('[data-k]');
-  $('feed').addEventListener('click', (e) => { const b = e.target.closest('[data-see]'); if (b) seeTask(b.dataset.see); });
   $('tkOpen').addEventListener('click', () => openTasks());
   $('tkClose').addEventListener('click', () => $('tkDialog').close());
   $('tkForm').addEventListener('submit', save);

@@ -235,6 +235,13 @@ export async function saveContract(id, row) {
   if (error) throw new Error(error.message);
   return data;
 }
+// Contratos ainda não assinados, com check-in de hoje em diante (ou sem data), para a fila de tarefas.
+export async function openContracts(today) {
+  const { data, error } = await sb.from('contracts').select('id, client, checkin, status').in('status', ['rascunho', 'enviado'])
+    .or(`checkin.gte.${today},checkin.is.null`).order('checkin').limit(50);
+  if (error) throw new Error(error.message);
+  return data;
+}
 export async function loadRoomTypes() {
   const { data, error } = await sb.from('room_types').select('name').order('created_at');
   if (error) throw new Error(error.message);
