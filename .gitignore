@@ -5,3 +5,4 @@ dist
 .env.*.local
 supabase/.temp
 supabase/.branches
+__pycache__
