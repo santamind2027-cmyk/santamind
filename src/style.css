@@ -383,6 +383,9 @@ body.modal{overflow:hidden}
 .pro #home{position:relative}
 .pro #neural{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pro .hero,.pro .foot{position:relative}
+#moveBtn{display:none}
+.pro #moveBtn{display:block;position:absolute;top:16px;right:max(2.5vw,16px);z-index:1}
+@media(max-width:900px){.pro #moveBtn{top:206px}}
 .pro .hero{grid-template-rows:minmax(320px,1fr) auto;row-gap:16px}
 .pro .hero>div:first-child{grid-row:1/3}
 .pro .hbrain{display:block;align-self:stretch}
