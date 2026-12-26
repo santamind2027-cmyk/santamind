@@ -202,7 +202,7 @@
       <form id="cxOpen" class="sform gcard" hidden>
         <h3>Abrir novo caixa</h3>
         <div class="frow"><label>Primeiro dia<input name="de" type="date" required></label><label>Último dia<input name="ate" type="date" required></label></div>
-        <p id="cxFund" class="help"></p>
+        <p id="cxFund" class="help" aria-live="polite"></p>
         <div class="brow"><button class="btn pri" type="submit">Abrir caixa</button><button class="btn" type="button" id="cxOpenOff">Voltar</button></div>
       </form>
       <p id="cxMsg" class="help" aria-live="polite"></p>
@@ -218,12 +218,22 @@
         </div>
         <datalist id="cxDesc"></datalist>
       </form>
+      <form id="cxSobra" class="sform gcard" hidden>
+        <h3>Sobra ou falta</h3>
+        <div class="cxrow cxclose cxsobra">
+          <label>Tipo<select name="tipo"><option value="sobra">Sobra</option><option value="falta">Falta</option></select></label>
+          <label>Valor (R$)<input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+          <div class="brow"><button class="btn pri" type="submit">Salvar</button></div>
+        </div>
+        <p id="cxSobraHint" class="help">Sobra entra nas entradas. Falta entra nas saídas.</p>
+      </form>
       <div id="cxLists"></div>
       <form id="cxClose" class="sform gcard" hidden>
         <h3>Fechar o caixa</h3>
         <div class="cxrow cxclose"><label>Valor contado (R$)<input name="real" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
           <div class="brow"><button class="btn pri" type="submit">Fechar caixa</button></div></div>
         <p id="cxDiff" class="help" aria-live="polite"></p>
+        <button class="btn" type="button" id="cxDiffAdd" hidden></button>
       </form>
     </div>
   </div>

@@ -12,7 +12,7 @@ export const CAIXA = {
   desc: 'Cada lançamento é gravado na hora na planilha de caixa do Drive. Esta tela não usa IA.',
 };
 // Descrições que se repetem nos caixas; a pessoa pode escrever qualquer outra.
-const COMMON = { entrada: ['Relatório', 'Sobra'], saida: ['Cartão', 'Garçons', 'Recreação', 'Músico', 'Adiantamento ', 'Extra ', 'Ajuda de custo '] };
+const COMMON = { entrada: ['Relatório'], saida: ['Cartão', 'Garçons', 'Recreação', 'Músico', 'Adiantamento ', 'Extra ', 'Ajuda de custo '] };
 
 let ready = false, data = null, editing = null, seq = 0, busy = false;
 
@@ -24,6 +24,7 @@ export function reais(v) {
   return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : null;
 }
 
+const cents = (n) => Math.round(n * 100) / 100;
 const result = (n) => (n === 0 ? 'Sem diferença' : `${n > 0 ? 'Sobra' : 'Falta'} de ${brl(Math.abs(n))}`);
 
 function table(tipo, title, items, total) {
@@ -49,17 +50,22 @@ function draw() {
     d.editar.motivo ? `<span class="pwarn">${esc(d.editar.motivo)}</span>` : d.editar.ok ? '' : 'Caixa antigo, só para consulta. Para corrigir, abra a planilha.',
     f ? `<span class="pwarn">O fundo de caixa (${brl(f.fundo)}) é diferente do valor contado no caixa anterior (${brl(f.contado)}).</span>` : '',
     d.difere ? '<span class="pwarn">O valor previsto na planilha não bate com a soma dos lançamentos. Confira as fórmulas dela.</span>' : ''].filter(Boolean).join(' ');
-  $('cxItem').hidden = $('cxClose').hidden = !d.editar.ok;
+  $('cxItem').hidden = $('cxSobra').hidden = $('cxClose').hidden = !d.editar.ok;
   $('cxNew').disabled = !d.atual || !d.editar.ok;
   $('cxNew').title = d.atual ? '' : 'Escolha o caixa mais novo para abrir o próximo.';
   $('cxClose').elements.real.value = typed(t.real);
   $('cxClose').querySelector('[type=submit]').textContent = t.real === null ? 'Fechar caixa' : 'Corrigir valor contado';
+  $('cxSobra').elements.tipo.value = d.sobra < 0 ? 'falta' : 'sobra';
+  $('cxSobra').elements.valor.value = d.sobra ? typed(Math.abs(d.sobra)) : '';
   diff();
 }
 
 function diff() {
   const n = reais($('cxClose').elements.real.value), p = data.totais.previsto;
-  $('cxDiff').textContent = `Previsto: ${brl(p)}.${n === null ? ' Digite quanto tem no caixa para ver a diferença.' : ` ${result(Math.round((n - p) * 100) / 100)}.`}`;
+  const gap = n === null ? 0 : cents(n - p), next = cents((data.sobra ?? 0) + gap), b = $('cxDiffAdd');
+  b.hidden = !gap; b.dataset.v = next;
+  b.textContent = next === 0 ? 'Tirar a sobra ou falta lançada' : `Lançar ${next > 0 ? 'sobra' : 'falta'} de ${brl(Math.abs(next))}`;
+  $('cxDiff').textContent = `Previsto: ${brl(p)}.${n === null ? ' Digite quanto tem no caixa para ver a diferença.' : ` ${result(gap)}.`}`;
 }
 
 function edit(tipo, item) {
@@ -128,11 +134,31 @@ async function submitClose(e) {
   await save('fechar', { aba: data.aba, real }, (d) => `Caixa fechado com ${brl(real)}. ${result(d.totais.saldo)}.`);
 }
 
+// v: positivo é sobra, negativo é falta, zero tira as duas.
+const saveSobra = (v) => save('sobra', { aba: data.aba, tipo: v < 0 ? 'falta' : 'sobra', valor: Math.abs(v), antes: data.sobra },
+  () => (v === 0 ? 'Sobra ou falta retirada.' : v > 0 ? `Sobra de ${brl(v)} lançada nas entradas.` : `Falta de ${brl(-v)} lançada nas saídas.`));
+function submitSobra(e) {
+  e.preventDefault();
+  const f = $('cxSobra').elements, v = reais(f.valor.value);
+  if (v === null) { $('cxMsg').textContent = 'Escreva a sobra ou falta em reais, como 25,00.'; f.valor.focus(); return; }
+  saveSobra(f.tipo.value === 'falta' ? -v : v);
+}
+async function addDiff(e) {
+  const real = $('cxClose').elements.real.value;
+  if (await saveSobra(Number(e.target.dataset.v))) { $('cxClose').elements.real.value = real; diff(); } // o contado pode ainda não ter sido salvo
+}
+
+// Nome da aba, igual ao que o servidor monta (tabName em _shared/caixa.ts), e o fundo que vai entrar.
+function preview() {
+  const f = $('cxOpen').elements, de = f.de.value, ate = f.ate.value, t = data.totais;
+  const month = ate && new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'long' }).format(new Date(`${ate}T00:00:00Z`)).toUpperCase();
+  const name = de && ate && de <= ate ? `Nome da aba: ${de.slice(8)}${de === ate ? '' : ` A ${ate.slice(8)}`} DE ${month}. ` : '';
+  $('cxFund').textContent = `${name}Fundo de caixa: ${brl(t.real ?? t.previsto)}, ${t.real === null ? 'o previsto do caixa atual, que ainda está sem valor contado' : 'o valor contado no caixa atual'}.`;
+}
 function startNew() {
-  if (data.totais.real === null) { $('cxMsg').textContent = 'Feche primeiro o caixa atual: digite o valor contado no fim da tela. Ele vira o fundo do próximo.'; $('cxClose').elements.real.focus(); return; }
   const f = $('cxOpen').elements;
   f.de.value = f.ate.value = day();
-  $('cxFund').textContent = `O fundo de caixa começa com ${brl(data.totais.real)}, o valor contado neste caixa.`;
+  preview();
   openForm(true);
 }
 async function submitNew(e) {
@@ -151,6 +177,9 @@ export function openCaixa() {
     $('cxItemOff').addEventListener('click', () => edit());
     $('cxClose').addEventListener('submit', submitClose);
     $('cxClose').elements.real.addEventListener('input', diff);
+    $('cxSobra').addEventListener('submit', submitSobra);
+    $('cxDiffAdd').addEventListener('click', addDiff);
+    $('cxOpen').addEventListener('input', preview);
     $('cxNew').addEventListener('click', startNew);
     $('cxOpen').addEventListener('submit', submitNew);
     $('cxOpenOff').addEventListener('click', () => openForm(false));

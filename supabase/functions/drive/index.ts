@@ -1,11 +1,11 @@
 // Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
 // Não chama nenhuma IA, então não gasta crédito. Cada parte exige um agente liberado para a pessoa.
 // Só lê, menos em "cartas.salvar", "cartas.marcar" e "cartas.reativar", que gravam na planilha de cartas de crédito,
-// e em "caixa.lancar", "caixa.fechar" e "caixa.abrir", que gravam na planilha de fechamento de caixa.
+// e em "caixa.lancar", "caixa.sobra", "caixa.fechar" e "caixa.abrir", que gravam na planilha de fechamento de caixa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { CARD_FIELDS, type CardForm, type Mark } from "../_shared/gestao.ts";
-import { browse, caixaLookup, type CardTarget, closeCaixa, DriveError, estadaLookup, gestaoLookup, type GestaoKind, gestaoRooming, newCaixa, restoreCard, roomingLookup, roomingPeriod, saveCaixaItem, saveCard, search } from "../_shared/drive.ts";
+import { browse, caixaLookup, type CardTarget, closeCaixa, DriveError, estadaLookup, gestaoLookup, type GestaoKind, gestaoRooming, newCaixa, restoreCard, roomingLookup, roomingPeriod, saveCaixaItem, saveCard, saveSobra, search } from "../_shared/drive.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -55,6 +55,10 @@ Deno.serve(async (req) => {
       if (action === "caixa.abrir") return json(await newCaixa(admin, str(body.de, 10), str(body.ate, 10)));
       if (!aba) return json({ error: "Escolha um caixa." }, 400);
       if (action === "caixa.fechar") return json(await closeCaixa(admin, aba, body.real));
+      if (action === "caixa.sobra") {
+        if (body.tipo !== "sobra" && body.tipo !== "falta") return json({ error: "Escolha sobra ou falta." }, 400);
+        return json(await saveSobra(admin, aba, { tipo: body.tipo, valor: body.valor, antes: typeof body.antes === "number" ? body.antes : null }));
+      }
       if (action !== "caixa.lancar" || !["entrada", "saida"].includes(String(body.tipo))) return json({ error: "Pedido inválido." }, 400);
       const old = body.antes as { desc?: unknown; valor?: unknown } | null | undefined;
       return json(await saveCaixaItem(admin, aba, {

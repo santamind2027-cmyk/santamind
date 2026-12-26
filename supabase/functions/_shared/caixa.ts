@@ -91,6 +91,25 @@ export function itemRequests(c: Caixa, sheetId: number, x: Change): { requests: 
   return write(row, [{ insertDimension: { range: { sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row }, inheritFromBefore: true } }]);
 }
 
+// Sobra e falta: um lançamento só por caixa. Sobra entra nas entradas e falta nas saídas, como na planilha.
+// Número positivo = sobra; negativo = falta; null = nenhuma das duas.
+const sobraRow = (c: Caixa) => c.entrada.items.find((i) => /^sobras?$/.test(fold(i.desc)));
+const faltaRow = (c: Caixa) => c.saida.items.find((i) => /^faltas?$/.test(fold(i.desc)));
+export function sobraOf(c: Caixa): number | null {
+  const s = sobraRow(c)?.valor ?? null, f = faltaRow(c)?.valor ?? null;
+  return s === null && f === null ? null : cents((s ?? 0) - (f ?? 0));
+}
+export function sobraRequests(c: Caixa, sheetId: number, x: { tipo: "sobra" | "falta"; valor: unknown; antes: number | null }): unknown[] {
+  if (sobraOf(c) !== x.antes) throw new CaixaError("A sobra ou falta foi alterada na planilha depois que você abriu a tela. Clique em Atualizar e tente de novo. Nada foi gravado.");
+  const valor = amount(x.valor), s = sobraRow(c), f = faltaRow(c), falta = x.tipo === "falta";
+  const old = falta ? f : s, other = falta ? s : f;
+  // A outra sai primeiro: uma linha nova nas entradas empurraria a posição das saídas.
+  const requests: unknown[] = other ? [clear(area(sheetId, other.linha, other.linha))] : [];
+  if (valor === 0) return [...requests, ...(old ? [clear(area(sheetId, old.linha, old.linha))] : [])];
+  if (old) return [...requests, put(sheetId, old.linha, 1, [valor])];
+  return [...requests, ...itemRequests(c, sheetId, { tipo: falta ? "saida" : "entrada", linha: null, antes: null, desc: x.tipo, valor, apagar: false }).requests];
+}
+
 export const closeRequests = (c: Caixa, sheetId: number, real: unknown) => [put(sheetId, c.linhaReal, 1, [amount(real, "o valor contado")])];
 
 export function tabName(from: string, to: string, abas: string[]): string {
@@ -106,14 +125,16 @@ export function tabName(from: string, to: string, abas: string[]): string {
   return `${name} ${to.slice(0, 4)}`;
 }
 
-// Caixa novo: cópia da última aba (mantém fórmulas e cores), sem os lançamentos, com o valor contado virando o fundo.
+// Caixa novo: cópia da última aba (mantém fórmulas e cores), sem os lançamentos, e o que ficou no caixa vira o fundo:
+// o valor contado ou, se ele ainda não foi digitado, o previsto.
 export function openRequests(last: Caixa, sheet: { sheetId: number; index: number }, newId: number, name: string): unknown[] {
-  if (last.real === null) throw new CaixaError("Feche primeiro o caixa atual: digite o valor contado. Ele vira o fundo do próximo.");
+  const fundo = last.real ?? last.previsto;
+  if (fundo < 0) throw new CaixaError("O caixa atual está com valor previsto negativo. Confira os lançamentos ou digite o valor contado antes de abrir o próximo.");
   const { entrada, saida } = last;
   return [
     { duplicateSheet: { sourceSheetId: sheet.sheetId, insertSheetIndex: sheet.index, newSheetId: newId, newSheetName: name } },
     clear(area(newId, entrada.from, entrada.to - 1)), clear(area(newId, saida.from, saida.to - 1)), clear(area(newId, last.linhaReal, last.linhaReal, 1, 2)),
-    put(newId, entrada.from, 0, ["FUNDO DE CAIXA", cents(last.real)]),
+    put(newId, entrada.from, 0, ["FUNDO DE CAIXA", cents(fundo)]),
   ];
 }
 
