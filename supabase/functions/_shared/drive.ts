@@ -1,8 +1,9 @@
-// Google Drive do hotel: leitura para os agentes e telas e, nas cartas de crédito, gravação na planilha.
+// Google Drive do hotel: leitura para os agentes e telas e, nas cartas de crédito e no caixa, gravação na planilha.
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, parseCards, parseTable, tablesText, workbookGrids } from "./gestao.ts";
+import { type Caixa, CaixaError, caixaText, type Change, closeRequests, itemRequests, openRequests, parseCaixa, tabMonth, tabName } from "./caixa.ts";
 import { estada, estadaText } from "./estada.ts";
 import { answerRooming, datedRooms, type LooseRow, parseRooming, queryRooming } from "./rooming.ts";
 
@@ -397,7 +398,7 @@ const hubFolder = async (admin: SupabaseClient) => {
 const todayIso = () => { const t = todaySP(); return `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`; };
 const fileRef = (f: DriveFile) => ({ nome: f.name, link: f.webViewLink ?? null, alterado: f.modifiedTime ?? null });
 
-/* API do Google Planilhas: só para as cartas de crédito, que são editadas pelo hub. */
+/* API do Google Planilhas: só para as cartas de crédito e o fechamento de caixa, que são editados pelo hub. */
 export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 async function sheetsApi(token: string, path: string, body?: unknown) {
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${path}`, {
@@ -435,7 +436,7 @@ async function sheetGrids(token: string, id: string): Promise<{ grids: Grid[]; s
 // Por que ainda não dá para editar esta planilha pelo hub (vazio quando dá).
 function editBlock(file: DriveFile, folder: HubFolder): string {
   if (file.mimeType !== GSHEET) return "Para editar por aqui, a planilha precisa estar no formato Planilhas Google.";
-  if (!folder.scopes?.includes(SHEETS_SCOPE)) return "Para criar e editar cartas por aqui, um administrador precisa conectar de novo a conta Google em Configurações > Conta Google, autorizando a edição de planilhas.";
+  if (!folder.scopes?.includes(SHEETS_SCOPE)) return "Para gravar na planilha por aqui, um administrador precisa conectar de novo a conta Google em Configurações > Conta Google, autorizando a edição de planilhas.";
   if (file.capabilities?.canEdit === false) return `A conta Google conectada${folder.connected_email ? ` (${folder.connected_email})` : ""} só pode ver esta planilha. Peça ao dono para compartilhar com ela como Editor.`;
   return "";
 }
@@ -595,6 +596,88 @@ export async function gestaoContext(admin: SupabaseClient, message: string): Pro
       .catch((e) => { if (e instanceof DriveError) return `--- Cartas de crédito: ${e.message}`; throw e; }),
   ]);
   return parts.map((p) => p.slice(0, MAX_FILE_CHARS)).join("\n\n");
+}
+
+/* ---------- fechamento de caixa (agente de Estada, sem IA) ---------- */
+// A planilha fica fora da pasta do hub: é achada pelo nome, "CAIXA" e o ano. Com mais de uma, vale a mexida por último.
+async function caixaFile(token: string): Promise<DriveFile> {
+  const res = await api(token, "/files", { q: `trashed = false and mimeType = '${GSHEET}' and name contains 'caixa'`, fields: FIELDS, orderBy: "modifiedTime desc", pageSize: "50", includeItemsFromAllDrives: "true", corpora: "allDrives" });
+  const files: DriveFile[] = (await res.json()).files ?? [];
+  const file = files.find((f) => /^caixa 20\d\d$/i.test(f.name.trim().replace(/\s+/g, " ")));
+  if (!file) throw new DriveError('Não encontrei a planilha de fechamento de caixa. O nome dela precisa ser "CAIXA" e o ano, como "CAIXA 2024", e a conta Google conectada precisa ter acesso.');
+  return file;
+}
+type CaixaTab = SheetMeta & { index: number };
+async function caixaTabs(token: string, id: string): Promise<CaixaTab[]> {
+  const { sheets = [] } = await sheetsApi(token, `${encodeURIComponent(id)}?fields=${encodeURIComponent("sheets(properties(sheetId,title,index))")}`) as { sheets?: { properties: CaixaTab }[] };
+  return sheets.map((s) => ({ ...s.properties, index: s.properties.index ?? 0 })).filter((s) => tabMonth(s.title)).sort((a, b) => a.index - b.index);
+}
+async function caixaRead(token: string, id: string, tabs: CaixaTab[]): Promise<(Caixa | null)[]> {
+  if (!tabs.length) return [];
+  const p = new URLSearchParams({ valueRenderOption: "UNFORMATTED_VALUE", majorDimension: "ROWS" });
+  for (const t of tabs) p.append("ranges", `'${t.title.replace(/'/g, "''")}'!A1:B300`);
+  const { valueRanges = [] } = await sheetsApi(token, `${encodeURIComponent(id)}/values:batchGet?${p}`) as { valueRanges?: { values?: unknown[][] }[] };
+  return tabs.map((_, i) => parseCaixa(valueRanges[i]?.values ?? []));
+}
+
+const EDITABLE = 2; // só os dois caixas mais novos mudam por aqui; os antigos são consulta
+async function openCaixa(admin: SupabaseClient, aba?: string) {
+  const token = await driveToken(admin), folder = await hubFolder(admin), file = await caixaFile(token), tabs = await caixaTabs(token, file.id);
+  if (!tabs.length) throw new DriveError(`A planilha "${file.name}" não tem abas de caixa, como "21 A 25 DE DEZEMBRO".`);
+  const i = aba ? tabs.findIndex((t) => t.title === aba) : 0;
+  if (i < 0) throw new DriveError("Esse caixa não está mais na planilha. Clique em Atualizar.");
+  const [caixa, before] = await caixaRead(token, file.id, tabs.slice(i, i + 2));
+  if (!caixa) throw new DriveError(`A aba "${tabs[i].title}" não está no formato do fechamento (Entradas, Saída, Valor previsto e Valor real).`);
+  return { token, file, tabs, i, caixa, before: before ?? null, block: editBlock(file, folder) };
+}
+type CaixaOpen = Awaited<ReturnType<typeof openCaixa>>;
+function caixaView({ file, tabs, i, caixa: c, before, block }: CaixaOpen) {
+  const fundo = c.entrada.items.find((x) => x.fundo)?.valor ?? null;
+  return {
+    arquivo: fileRef(file), abas: tabs.map((t) => t.title), aba: tabs[i].title, atual: i === 0, editar: { ok: !block && i < EDITABLE, motivo: block },
+    entradas: c.entrada.items, saidas: c.saida.items, totais: { entradas: c.entradas, saidas: c.saidas, previsto: c.previsto, real: c.real, saldo: c.saldo }, difere: c.difere,
+    // O fundo deveria ser o valor contado no caixa anterior.
+    fundoDiferente: before?.real != null && fundo !== null && Math.abs(before.real - fundo) > 0.011 ? { fundo, contado: before.real, aba: tabs[i + 1].title } : null,
+  };
+}
+export const caixaLookup = async (admin: SupabaseClient, aba?: string) => caixaView(await openCaixa(admin, aba));
+
+async function caixaWrite<T>(o: CaixaOpen, build: () => T & { requests: unknown[] }): Promise<T> {
+  if (o.block) throw new DriveError(o.block);
+  if (o.i >= EDITABLE) throw new DriveError("Por aqui só dá para mudar os dois caixas mais novos. Para corrigir um antigo, abra a planilha.");
+  let r: T & { requests: unknown[] };
+  try { r = build(); } catch (e) { if (e instanceof CaixaError) throw new DriveError(e.message); throw e; }
+  await sheetsApi(o.token, `${encodeURIComponent(o.file.id)}:batchUpdate`, { requests: r.requests });
+  return r;
+}
+export async function saveCaixaItem(admin: SupabaseClient, aba: string, change: Change) {
+  const o = await openCaixa(admin, aba), w = await caixaWrite(o, () => itemRequests(o.caixa, o.tabs[o.i].sheetId, change));
+  const after = await openCaixa(admin, aba), row = [...after.caixa.entrada.items, ...after.caixa.saida.items].find((x) => x.linha === w.linha);
+  // Duas pessoas lançando no mesmo instante podem cair na mesma linha.
+  if ((row?.desc ?? "") !== w.desc || (row?.valor ?? null) !== w.valor) throw new DriveError("Outra pessoa mexeu na planilha no mesmo instante. Clique em Atualizar e confira se o seu lançamento está na lista.");
+  return caixaView(after);
+}
+export async function closeCaixa(admin: SupabaseClient, aba: string, real: unknown) {
+  const o = await openCaixa(admin, aba);
+  await caixaWrite(o, () => ({ requests: closeRequests(o.caixa, o.tabs[o.i].sheetId, real) }));
+  return caixaLookup(admin, aba);
+}
+export async function newCaixa(admin: SupabaseClient, from: string, to: string) {
+  const o = await openCaixa(admin), id = 1 + Math.floor(Math.random() * 2_000_000_000);
+  const { name } = await caixaWrite(o, () => {
+    const name = tabName(from, to, o.tabs.map((t) => t.title));
+    return { name, requests: openRequests(o.caixa, o.tabs[0], id, name) };
+  });
+  return caixaLookup(admin, name);
+}
+
+// Contexto da conversa: resumo dos últimos caixas e os lançamentos dos meses citados (ou dos dois mais novos).
+export const asksCaixa = (message: string) => /\bcaixas?\b|\bfechamento/.test(strip(message.toLowerCase()));
+export async function caixaContext(admin: SupabaseClient, message: string): Promise<string> {
+  const token = await driveToken(admin), file = await caixaFile(token), tabs = await caixaTabs(token, file.id);
+  const read = await caixaRead(token, file.id, tabs);
+  const months = monthsIn(message, datesIn(message, todaySP())).map((x) => MONTHS.indexOf(x.name) + 1);
+  return `Planilha "${file.name}" (${file.webViewLink ?? ""})\n${caixaText(tabs.flatMap((t, i) => (read[i] ? [{ aba: t.title, caixa: read[i]! }] : [])), months)}`;
 }
 
 /* ---------- navegação direta (aba Drive do hub, sem IA) ---------- */

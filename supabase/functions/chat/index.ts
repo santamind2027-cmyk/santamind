@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Access, AGENT_IDS, canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { AIError, type Cred, FALLBACK_CHOICE, isClaude, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
-import { driveContext, DriveError, estadaContext, gestaoContext } from "../_shared/drive.ts";
+import { asksCaixa, caixaContext, driveContext, DriveError, estadaContext, gestaoContext } from "../_shared/drive.ts";
 
 const HISTORY_LIMIT = 12; // mensagens anteriores enviadas à IA (menos histórico = menos custo)
 
@@ -48,7 +48,7 @@ const choiceFor = (ai: AiSettings, agentId: string): ModelChoice => ai.agents?.[
 // Sem palavra clara, a própria Santa Mind responde.
 const ROUTES: [string, RegExp][] = [
   ["gestao", /estorn|remarca|cartas? de cr[eé]dito/],
-  ["estada", /\bbolos?\b|ornamenta|decora[cç][aãoõ]|\bchegadas?\b|quem chega|lua de mel/],
+  ["estada", /fechamento de caixa|fundo de caixa|\b(o|os|do|dos|no|nos|ao|um|novo) caixas?\b|\bbolos?\b|ornamenta|decora[cç][aãoõ]|\bchegadas?\b|quem chega|lua de mel/],
   ["dayuse", /day ?use|diária de dia|piscina|vagas? (de )?hoje/],
   ["grupos", /grupo|evento|casamento|retiro|excurs|or[cç]amento|confraterniza|rooming/],
   ["reservas", /reserva|check-?in|check-?out|pms|pagamento|extrato|pix|boleto|tarif/],
@@ -143,6 +143,7 @@ const SCREENS: [string[], string, boolean?][] = [
   [["reservas"], "Conferir pagamentos: compara o rooming list com o TOTVS.", true],
   [["dayuse", "reservas", "docs", "estada"], "Consulta rápida: chegadas, saídas e hospedados do dia, ou busca por nome, apartamento, recibo ou grupo."],
   [["estada"], "Chegadas do dia, Bolos e Ornamentações: listas para imprimir; as chegadas também saem em Excel."],
+  [["estada"], "Fechamento de caixa: lançar entradas e saídas, fechar com o valor contado e abrir o próximo caixa."],
   [["gestao"], "Cartas de crédito (criar, gerar, cancelar), Remarcações e Estornos."],
   [["docs"], "Google Drive: navegar e buscar os arquivos do hotel."],
 ];
@@ -214,6 +215,19 @@ async function gestaoPrompt(text: string): Promise<string> {
     console.error("gestao", e);
     const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
     return head + `A leitura das planilhas falhou agora: ${why} Explique isso à pessoa e não invente dados.`;
+  }
+}
+
+// Para o agente de Estada, quando a pergunta é do caixa: a planilha de fechamento, lida agora.
+async function caixaPrompt(text: string): Promise<string> {
+  const head = "\n\n# Fechamento de caixa\n";
+  try {
+    return head + "Aqui na conversa você só LÊ a planilha de fechamento de caixa. Para lançar, fechar ou abrir um caixa, a pessoa usa a tela Fechamento de caixa, clicando no agente. " +
+      "Os totais de cada caixa já foram calculados pelo sistema: use esses números. Use só estes dados e, se a informação não estiver aqui, diga isso e peça o mês. Não invente lançamentos nem valores.\n\n" + await caixaContext(admin, text);
+  } catch (e) {
+    console.error("caixa", e);
+    const why = e instanceof DriveError ? e.message : "Erro inesperado ao consultar o Drive.";
+    return head + `A leitura da planilha de caixa falhou agora: ${why} Explique isso à pessoa e não invente dados.`;
   }
 }
 
@@ -314,7 +328,7 @@ Deno.serve(async (req) => {
 
         let system = systemFor(agentId, agents.filter((a) => a.id === "hub" || canUse(profile, a.id))) + nowLine();
         if (agentId === "docs") system += await docsContext(text);
-        if (agentId === "estada") system += await estadaPrompt(text);
+        if (agentId === "estada") system += await (asksCaixa(text) ? caixaPrompt(text) : estadaPrompt(text));
         if (agentId === "gestao") system += await gestaoPrompt(text);
         if (voice) system += voicePrompt(profile, agents);
         const result = await streamWithRetry(ai, choice, key, system,

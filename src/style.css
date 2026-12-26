@@ -584,3 +584,12 @@ body.modal{overflow:hidden}
 .vzsugs{justify-content:center;padding:0 0 14px}
 .vzdialog>.help{margin:12px 0 0}
 @media(min-width:901px){.pro:not(.nomenu) #vzOpen{order:-1;margin-bottom:12px}}
+
+/* Fechamento de caixa */
+#etabs{flex-wrap:wrap}
+#caixaBox .cstat{cursor:default;align-content:start}#caixaBox .cstat b{font-size:24px;font-variant-numeric:tabular-nums}
+.cxrow{display:grid;grid-template-columns:130px minmax(0,1fr) 160px auto;gap:12px;align-items:end}.cxrow.cxclose{grid-template-columns:200px auto;justify-content:start}
+.cxrow select{font:inherit;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+#cxLists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 24px;align-items:start;margin-bottom:20px}
+#cxLists .ctable{min-width:0}#cxLists .ctable tfoot td{font-weight:700}
+@media (max-width:720px){.cxrow,.cxrow.cxclose{grid-template-columns:minmax(0,1fr)}}

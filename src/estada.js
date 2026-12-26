@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { cash } from './gestao.js';
 import { exportArrivals, printSheet } from './estada-saida.js';
+import { CAIXA, openCaixa } from './caixa.js';
 import { semPagamento } from './sem-pagamento.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +19,7 @@ export const ESTADA = {
   chegadas: { title: 'Chegadas do dia', menu: 'Entradas e saldo a pagar', desc: 'Quem entra no dia escolhido, direto do rooming list do Drive.' },
   bolos: { title: 'Bolos', menu: 'Por dia e horário', desc: 'Bolos anotados no rooming list, por dia e horário. Confira sempre o texto da planilha, que aparece em cada linha.' },
   ornamentacoes: { title: 'Ornamentações', menu: 'Com datas especiais', desc: 'Ornamentações anotadas nas observações do rooming list, e os hóspedes em lua de mel ou aniversário.' },
+  caixa: CAIXA,
 };
 
 let ready = false, cur = 'chegadas', seq = 0, data = null;
@@ -138,8 +140,11 @@ export function openEstada(hash, day) {
   cur = hash;
   if (day) { $('efrom').value = day; $('eq').value = ''; }
   const e = ESTADA[hash], oneDay = hash === 'chegadas';
-  $('etitle').textContent = e.title; $('edesc').textContent = `${e.desc} Esta tela não usa IA e não altera a planilha.`;
+  $('etitle').textContent = e.title; $('edesc').textContent = hash === 'caixa' ? e.desc : `${e.desc} Esta tela não usa IA e não altera a planilha.`;
   $('etabs').innerHTML = Object.entries(ESTADA).map(([k, x]) => `<a href="#${k}"${k === hash ? ' class="on" aria-current="page"' : ''}>${x.title}</a>`).join('');
+  const caixa = hash === 'caixa';
+  $('caixaBox').hidden = !caixa; ['eform', 'equick', 'emsg', 'eout'].forEach((id) => { $(id).hidden = caixa; });
+  if (caixa) { seq++; openCaixa(); return; }
   $('efromLabel').textContent = oneDay ? 'Dia' : 'A partir de';
   $('espanBox').hidden = oneDay;
   load(!!day);

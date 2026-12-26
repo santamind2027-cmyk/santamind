@@ -110,6 +110,16 @@ O botão **Imprimir** abre a lista da aba em folha A4. Em Chegadas do dia, **Exp
 
 A **Consulta rápida** do hub também abre para quem tem este agente.
 
+### Fechamento de caixa
+
+A tela **Fechamento de caixa** (`src/caixa.js`, `supabase/functions/_shared/caixa.ts`) lê e grava na planilha do Drive chamada `CAIXA` e um ano (ex.: `CAIXA 2024`), onde quer que ela esteja no Drive. A conta Google conectada precisa ser Editora dela.
+
+- Cada aba é um caixa, a mais nova primeiro: entradas (a primeira é o fundo), saídas, valor previsto, valor real (contado) e saldo.
+- **Lançar** grava na primeira linha livre depois da última preenchida. Sem linha livre, abre uma dentro da soma.
+- **Fechar** grava o valor contado. **Abrir novo caixa** copia a última aba sem os lançamentos, e o valor contado vira o fundo.
+- Só os dois caixas mais novos mudam pelo hub; os antigos são consulta.
+- Na conversa, o agente lê a planilha quando a pergunta fala de caixa ou fechamento, e só lê.
+
 Item sem dia anotado, com data fora da estadia ou reserva sem período na planilha aparece com aviso, em vez de sumir.
 
 ## Gerenciamento: cartas de crédito, remarcações e estornos

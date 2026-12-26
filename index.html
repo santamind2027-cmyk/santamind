@@ -194,6 +194,38 @@
     <div id="equick" class="brow cquick"><button class="btn mini" type="button" data-d="0">Hoje</button><button class="btn mini" type="button" data-d="1">Amanhã</button><button class="btn mini" type="button" data-d="2">Depois de amanhã</button></div>
     <p id="emsg" class="help" aria-live="polite"></p>
     <div id="eout"></div>
+    <div id="caixaBox" hidden>
+      <form id="cxPick" class="cform">
+        <label class="cgrow">Caixa<select id="cxAba"></select></label>
+        <div class="brow"><button class="btn" type="submit">Atualizar</button><button class="btn pri" type="button" id="cxNew" disabled>Abrir novo caixa</button></div>
+      </form>
+      <form id="cxOpen" class="sform gcard" hidden>
+        <h3>Abrir novo caixa</h3>
+        <div class="frow"><label>Primeiro dia<input name="de" type="date" required></label><label>Último dia<input name="ate" type="date" required></label></div>
+        <p id="cxFund" class="help"></p>
+        <div class="brow"><button class="btn pri" type="submit">Abrir caixa</button><button class="btn" type="button" id="cxOpenOff">Voltar</button></div>
+      </form>
+      <p id="cxMsg" class="help" aria-live="polite"></p>
+      <p id="cxNote" class="help"></p>
+      <div id="cxStats" class="cstats"></div>
+      <form id="cxItem" class="sform gcard" hidden>
+        <h3 id="cxItemTitle">Novo lançamento</h3>
+        <div class="cxrow">
+          <label>Tipo<select name="tipo"><option value="saida">Saída</option><option value="entrada">Entrada</option></select></label>
+          <label>Descrição<input name="desc" maxlength="120" list="cxDesc" autocomplete="off" required></label>
+          <label>Valor (R$)<input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+          <div class="brow"><button class="btn pri" type="submit">Lançar</button><button class="btn" type="button" id="cxItemOff" hidden>Voltar</button></div>
+        </div>
+        <datalist id="cxDesc"></datalist>
+      </form>
+      <div id="cxLists"></div>
+      <form id="cxClose" class="sform gcard" hidden>
+        <h3>Fechar o caixa</h3>
+        <div class="cxrow cxclose"><label>Valor contado (R$)<input name="real" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+          <div class="brow"><button class="btn pri" type="submit">Fechar caixa</button></div></div>
+        <p id="cxDiff" class="help" aria-live="polite"></p>
+      </form>
+    </div>
   </div>
 </section>
 <section id="gestaoView" class="settings" hidden aria-label="Gerenciamento">

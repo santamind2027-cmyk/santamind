@@ -198,6 +198,9 @@ export const roomingPeriod = (from, to) => driveCall('rooming.period', { from, t
 // Estada: chegadas, bolos e ornamentações do período, lidos do rooming list (sem IA).
 export const estadaCall = (from, to) => driveCall('estada', { from, to });
 
+// Fechamento de caixa: lê e grava na planilha do Drive e devolve o caixa já relido (sem IA).
+export const caixaCall = (what = '', payload = {}) => driveCall(what ? `caixa.${what}` : 'caixa', payload);
+
 // Gerenciamento: cartas de crédito, remarcações e estornos, lidos das planilhas (sem IA).
 export const gestaoCall = (kind, payload = {}) => driveCall('gestao', { kind, ...payload });
 
