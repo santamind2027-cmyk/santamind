@@ -2,7 +2,7 @@
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, headerRequests, isBlank, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, parseCards, parseTable, SHEET_COLUMNS, tablesText, workbookGrids } from "./gestao.ts";
+import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, headerRequests, headerWithoutOrder, isBlank, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, orderRequests, parseCards, parseTable, SHEET_COLUMNS, tablesText, workbookGrids } from "./gestao.ts";
 import { type Caixa, CaixaError, caixaText, type Change, closeRequests, itemRequests, openRequests, parseCaixa, sobraOf, sobraRequests, tabMonth, tabName } from "./caixa.ts";
 import { estada, estadaText } from "./estada.ts";
 import { answerRooming, datedRooms, type LooseRow, parseRooming, queryRooming } from "./rooming.ts";
@@ -571,19 +571,21 @@ export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind) {
   const file = await subjectSheet(token, folder.folder_id, kind);
   const wb = file ? await workbook(token, file) : null;
   if (!file || !wb) return { pasta: folder.folder_name ?? null, planilha: null };
-  const vazia = isBlank(workbookGrids(wb));
-  return { pasta: folder.folder_name ?? null, planilha: { arquivo: fileRef(file), tabelas: parseTable(wb), vazia, motivo: vazia ? editBlock(file, folder) : "" } };
+  const grids = workbookGrids(wb), vazia = isBlank(grids), semPedido = kind === "remarcacoes" && headerWithoutOrder(grids[0]) >= 0;
+  return { pasta: folder.folder_name ?? null, planilha: { arquivo: fileRef(file), tabelas: parseTable(wb), vazia, semPedido, motivo: vazia || semPedido ? editBlock(file, folder) : "" } };
 }
 
-// Cria as colunas de remarcações ou de estornos. Só mexe em planilha totalmente em branco, relida na hora.
+// Cria as colunas de remarcações ou de estornos numa planilha em branco, relida na hora. Se a de remarcações já tem
+// colunas mas não o NÚMERO DO PEDIDO, inclui só essa. Fora isso, não mexe.
 export async function createColumns(admin: SupabaseClient, kind: "remarcacoes" | "estornos") {
   const token = await driveToken(admin), folder = await hubFolder(admin), file = await subjectSheet(token, folder.folder_id, kind);
   if (!file) throw new DriveError("Não encontrei a planilha. Clique em Atualizar.");
   const block = editBlock(file, folder);
   if (block) throw new DriveError(block);
   const { grids, sheets } = await sheetGrids(token, file.id);
-  if (!isBlank(grids)) throw new DriveError("A planilha já tem alguma coisa escrita, então não mexi nela. Clique em Atualizar.");
-  await sheetsApi(token, `${encodeURIComponent(file.id)}:batchUpdate`, { requests: headerRequests(sheets[0].sheetId, SHEET_COLUMNS[kind]) });
+  const row = kind === "remarcacoes" ? headerWithoutOrder(grids[0]) : -1;
+  if (!isBlank(grids) && row < 0) throw new DriveError("A planilha já tem alguma coisa escrita, então não mexi nela. Clique em Atualizar.");
+  await sheetsApi(token, `${encodeURIComponent(file.id)}:batchUpdate`, { requests: row >= 0 ? orderRequests(sheets[0].sheetId, row) : headerRequests(sheets[0].sheetId, SHEET_COLUMNS[kind]) });
   return gestaoLookup(admin, kind);
 }
 

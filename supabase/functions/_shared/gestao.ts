@@ -204,10 +204,11 @@ export function tablesText(tables: ReturnType<typeof parseTable>, words: string[
 }
 
 // Colunas das planilhas de remarcações e de estornos, para o hub criar numa planilha em branco.
-type NewColumn = { nome: string; largura: number; tipo?: "data" | "valor"; opcoes?: string[] };
+type NewColumn = { nome: string; largura: number; tipo?: "data" | "valor" | "texto"; opcoes?: string[] };
 const date = (nome: string): NewColumn => ({ nome, largura: 125, tipo: "data" }), value = (nome: string): NewColumn => ({ nome, largura: 115, tipo: "valor" });
 export const SHEET_COLUMNS: Record<"remarcacoes" | "estornos", NewColumn[]> = {
   remarcacoes: [
+    { nome: "NÚMERO DO PEDIDO", largura: 110, tipo: "texto" }, // texto: "01/2027" não vira data
     date("DATA DO PEDIDO"), { nome: "NOME DO HÓSPEDE", largura: 250 }, { nome: "RECIBO", largura: 110 },
     date("CHECK-IN ANTERIOR"), date("CHECK-OUT ANTERIOR"), date("NOVO CHECK-IN"), date("NOVO CHECK-OUT"), value("VALOR PAGO"), value("DIFERENÇA"),
     { nome: "SITUAÇÃO", largura: 125, opcoes: ["PENDENTE", "CONFIRMADA", "CANCELADA"] }, { nome: "OBSERVAÇÃO", largura: 300 },
@@ -221,14 +222,16 @@ export const SHEET_COLUMNS: Record<"remarcacoes" | "estornos", NewColumn[]> = {
 export const isBlank = (grids: Grid[]) => grids.every((g) => g.rows.every((r) => r.every((c) => c === "")));
 
 // Cabeçalho, formatos de data e de valor e a lista de situações, no formato da API do Google Planilhas.
-export function headerRequests(sheetId: number, cols: NewColumn[]): unknown[] {
-  const column = (i: number) => ({ sheetId, startRowIndex: 1, startColumnIndex: i, endColumnIndex: i + 1 });
+// row: linha do cabeçalho, a partir de 0.
+export function headerRequests(sheetId: number, cols: NewColumn[], row = 0): unknown[] {
+  const column = (i: number) => ({ sheetId, startRowIndex: row + 1, startColumnIndex: i, endColumnIndex: i + 1 });
   const white = { red: 1, green: 1, blue: 1 }, navy = { red: 0, green: 20 / 255, blue: 47 / 255 };
+  const format = { data: { type: "DATE", pattern: "dd/mm/yyyy" }, valor: { type: "CURRENCY", pattern: "[$R$ -416]#,##0.00" }, texto: { type: "TEXT", pattern: "@" } };
   return [
-    { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } }, fields: "gridProperties.frozenRowCount" } },
+    { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: row + 1 } }, fields: "gridProperties.frozenRowCount" } },
     {
       updateCells: {
-        start: { sheetId, rowIndex: 0, columnIndex: 0 },
+        start: { sheetId, rowIndex: row, columnIndex: 0 },
         rows: [{ values: cols.map((c) => ({
           userEnteredValue: { stringValue: c.nome },
           userEnteredFormat: { backgroundColor: navy, textFormat: { bold: true, foregroundColor: white }, horizontalAlignment: "CENTER", verticalAlignment: "MIDDLE", wrapStrategy: "WRAP" },
@@ -238,11 +241,22 @@ export function headerRequests(sheetId: number, cols: NewColumn[]): unknown[] {
     },
     ...cols.flatMap((c, i) => [
       { updateDimensionProperties: { range: { sheetId, dimension: "COLUMNS", startIndex: i, endIndex: i + 1 }, properties: { pixelSize: c.largura }, fields: "pixelSize" } },
-      ...(c.tipo ? [{ repeatCell: { range: column(i), cell: { userEnteredFormat: { numberFormat: c.tipo === "data" ? { type: "DATE", pattern: "dd/mm/yyyy" } : { type: "CURRENCY", pattern: "[$R$ -416]#,##0.00" } } }, fields: "userEnteredFormat.numberFormat" } }] : []),
+      ...(c.tipo ? [{ repeatCell: { range: column(i), cell: { userEnteredFormat: { numberFormat: format[c.tipo] } }, fields: "userEnteredFormat.numberFormat" } }] : []),
       ...(c.opcoes ? [{ setDataValidation: { range: column(i), rule: { condition: { type: "ONE_OF_LIST", values: c.opcoes.map((v) => ({ userEnteredValue: v })) }, strict: true, showCustomUi: true } } }] : []),
     ]),
   ];
 }
+
+// Planilha de remarcações criada antes do NÚMERO DO PEDIDO: linha do cabeçalho (a partir de 0), ou -1 se não falta nada.
+export function headerWithoutOrder(g: Grid | undefined): number {
+  const h = g ? g.rows.findIndex((r) => r.filter((c) => c !== "").length >= 3) : -1;
+  return h >= 0 && !g!.rows[h].some((c) => /^(numero|n[o°º.]*) d[oe] pedido|^pedido$/.test(fold(String(c)))) ? h : -1;
+}
+// Abre a coluna no começo da planilha; as outras vão uma para a direita, com tudo o que têm.
+export const orderRequests = (sheetId: number, row: number) => [
+  { insertDimension: { range: { sheetId, dimension: "COLUMNS", startIndex: 0, endIndex: 1 }, inheritFromBefore: false } },
+  ...headerRequests(sheetId, SHEET_COLUMNS.remarcacoes.slice(0, 1), row),
+];
 
 /* ---------- marcações no rooming list ---------- */
 type Booking = { obs: string; apagar: string };

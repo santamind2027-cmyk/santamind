@@ -21,7 +21,7 @@ export const GESTAO = {
   remarcacoes: {
     kind: 'remarcacoes', title: 'Remarcações', menu: 'Pedidos e situação',
     desc: 'Os pedidos da planilha Remarcações do Drive, por situação. Esta tela não usa IA e não altera os pedidos.',
-    find: 'Hóspede, recibo ou qualquer palavra', cols: 'DATA DO PEDIDO, NOME DO HÓSPEDE, RECIBO, CHECK-IN ANTERIOR, CHECK-OUT ANTERIOR, NOVO CHECK-IN, NOVO CHECK-OUT, VALOR PAGO, DIFERENÇA, SITUAÇÃO e OBSERVAÇÃO',
+    find: 'Hóspede, recibo ou qualquer palavra', cols: 'NÚMERO DO PEDIDO, DATA DO PEDIDO, NOME DO HÓSPEDE, RECIBO, CHECK-IN ANTERIOR, CHECK-OUT ANTERIOR, NOVO CHECK-IN, NOVO CHECK-OUT, VALOR PAGO, DIFERENÇA, SITUAÇÃO e OBSERVAÇÃO',
     note: 'Reservas com “remarcação” na observação do rooming list, para ver se alguma ficou fora da planilha.',
   },
   estornos: {
@@ -188,15 +188,16 @@ function drawSheet(d) {
   const money = (c) => /^(valor|diferenca)/.test(fold(c));
   const tables = d.planilha.tabelas.map((t) => `${d.planilha.tabelas.length > 1 ? `<h3 class="csub">${esc(t.aba)}</h3>` : ''}${wrap(t.colunas.map((c) => `<th${money(c) ? ' class="pnum"' : ''}>${esc(c)}</th>`).join(''),
     groups.get(pick).list.filter((r) => r.t === t).map(({ l }) => `<tr>${l.map((c, i) => (money(t.colunas[i]) ? `<td class="pnum">${cash(c)}</td>` : `<td>${esc(c)}</td>`)).join('')}</tr>`), 'Nenhuma linha aqui.')}`).join('');
-  return `<p class="help">Fonte: ${link(d.planilha.arquivo)}. Para incluir ou corrigir, abra a planilha e depois clique em Atualizar.</p><div class="cstats">${cards}</div>${tables || '<p class="help">Não achei o cabeçalho da planilha. A primeira linha precisa ter o nome das colunas.</p>'}`;
+  const falta = !d.planilha.semPedido || d.planilha.motivo ? '' : '<div class="brow"><button type="button" class="btn" data-cols>Incluir a coluna NÚMERO DO PEDIDO</button></div>';
+  return `${falta}<p class="help">Fonte: ${link(d.planilha.arquivo)}. Para incluir ou corrigir, abra a planilha e depois clique em Atualizar.</p><div class="cstats">${cards}</div>${tables || '<p class="help">Não achei o cabeçalho da planilha. A primeira linha precisa ter o nome das colunas.</p>'}`;
 }
 
 async function createCols(b) {
   const k = cur;
-  b.disabled = true; $('gmsg').textContent = 'Criando as colunas na planilha…';
+  b.disabled = true; $('gmsg').textContent = 'Gravando na planilha…';
   try {
     cache[k] = await api.createColumns(GESTAO[k].kind);
-    if (cur === k) { $('gmsg').textContent = 'Pronto: as colunas foram criadas na planilha.'; draw(); }
+    if (cur === k) { $('gmsg').textContent = 'Pronto: as colunas estão na planilha.'; draw(); }
   } catch (e) { if (cur === k) $('gmsg').textContent = e.message; b.disabled = false; }
 }
 
