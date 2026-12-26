@@ -1,11 +1,12 @@
 // Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
 // Não chama nenhuma IA, então não gasta crédito. Cada parte exige um agente liberado para a pessoa.
 // Só lê, menos em "cartas.salvar", "cartas.marcar" e "cartas.reativar", que gravam na planilha de cartas de crédito,
+// em "gestao.colunas", que cria o cabeçalho das planilhas de remarcações e estornos em branco,
 // e em "caixa.lancar", "caixa.sobra", "caixa.fechar" e "caixa.abrir", que gravam na planilha de fechamento de caixa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { CARD_FIELDS, type CardForm, type Mark } from "../_shared/gestao.ts";
-import { browse, caixaLookup, type CardTarget, closeCaixa, DriveError, estadaLookup, gestaoLookup, type GestaoKind, gestaoRooming, newCaixa, restoreCard, roomingLookup, roomingPeriod, saveCaixaItem, saveCard, saveSobra, search } from "../_shared/drive.ts";
+import { browse, caixaLookup, type CardTarget, closeCaixa, createColumns, DriveError, estadaLookup, gestaoLookup, type GestaoKind, gestaoRooming, newCaixa, restoreCard, roomingLookup, roomingPeriod, saveCaixaItem, saveCard, saveSobra, search } from "../_shared/drive.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
   const action = String(body.action ?? "");
   // Qual agente dá acesso a cada parte: consulta do rooming list, conferência, planilhas ou o Drive em si.
   const need = action === "rooming" ? ["dayuse", "reservas", "docs", "estada"] : action === "rooming.period" ? ["reservas"] : action === "estada" || action === "caixa" || action.startsWith("caixa.") ? ["estada"]
-    : action === "gestao" || action.startsWith("cartas.") ? ["gestao"] : ["docs"];
+    : action === "gestao" || action === "gestao.colunas" || action.startsWith("cartas.") ? ["gestao"] : ["docs"];
   if (!canUse(profile, ...need)) return json({ error: NOT_ALLOWED }, 403);
   try {
     if (body.action === "rooming") {
@@ -72,6 +73,10 @@ Deno.serve(async (req) => {
       if (!body.month || kind === "cartas") return json(await gestaoLookup(admin, kind as GestaoKind));
       if (!(y >= 2020 && y <= 2100 && m >= 1 && m <= 12 && months >= 1 && months <= 3)) return json({ error: "Escolha um mês válido." }, 400);
       return json(await gestaoRooming(admin, kind as GestaoKind, y, m, months));
+    }
+    if (action === "gestao.colunas") {
+      if (body.kind !== "remarcacoes" && body.kind !== "estornos") return json({ error: "Função inválida." }, 400);
+      return json(await createColumns(admin, body.kind));
     }
     if (body.action === "cartas.salvar" || body.action === "cartas.marcar") {
       if (!profile?.active) return json({ error: "Seu acesso está desativado." }, 403);

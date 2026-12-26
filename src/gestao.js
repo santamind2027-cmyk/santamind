@@ -1,5 +1,6 @@
 // Agente de Gerenciamento: cartas de crédito, remarcações e estornos, direto das planilhas do Drive.
-// Não usa IA. As cartas são criadas e editadas aqui e gravadas na planilha; estornos e remarcações, só leitura.
+// Não usa IA. As cartas são criadas e editadas aqui e gravadas na planilha; em estornos e remarcações,
+// o hub só cria as colunas da planilha em branco e depois lê.
 import * as api from './api.js';
 import { abrirCarta, cartaFalta } from './carta.js';
 import { caixas, juntar, limpar, marcadas, separar } from './condicoes.js';
@@ -19,13 +20,13 @@ export const GESTAO = {
   },
   remarcacoes: {
     kind: 'remarcacoes', title: 'Remarcações', menu: 'Pedidos e situação',
-    desc: 'Os pedidos da planilha Remarcações do Drive, por situação. Esta tela não usa IA e não altera a planilha.',
+    desc: 'Os pedidos da planilha Remarcações do Drive, por situação. Esta tela não usa IA e não altera os pedidos.',
     find: 'Hóspede, recibo ou qualquer palavra', cols: 'DATA DO PEDIDO, NOME DO HÓSPEDE, RECIBO, CHECK-IN ANTERIOR, CHECK-OUT ANTERIOR, NOVO CHECK-IN, NOVO CHECK-OUT, VALOR PAGO, DIFERENÇA, SITUAÇÃO e OBSERVAÇÃO',
     note: 'Reservas com “remarcação” na observação do rooming list, para ver se alguma ficou fora da planilha.',
   },
   estornos: {
     kind: 'estornos', title: 'Estornos', menu: 'Pedidos e situação',
-    desc: 'Os pedidos da planilha Estornos do Drive, por situação. Esta tela não usa IA e não altera a planilha.',
+    desc: 'Os pedidos da planilha Estornos do Drive, por situação. Esta tela não usa IA e não altera os pedidos.',
     find: 'Hóspede, recibo ou qualquer palavra', cols: 'DATA DO PEDIDO, NOME DO HÓSPEDE, RECIBO, VALOR, MOTIVO, FORMA DE DEVOLUÇÃO, PRAZO, DATA DO ESTORNO, SITUAÇÃO e OBSERVAÇÃO',
     note: 'Reservas com À PAGAR negativo (crédito do hóspede) ou “estorno” na observação do rooming list, para ver se alguma ficou fora da planilha. Confira antes de devolver.',
   },
@@ -169,7 +170,11 @@ function drawCards(d) {
 function drawSheet(d) {
   const g = GESTAO[cur];
   if (!d.planilha) {
-    return `<h3 class="csub">A planilha ${esc(g.title)} ainda não foi encontrada</h3><p class="help">Coloque no Drive, solta na pasta ${esc(d.pasta || 'do hub')}, uma planilha com “${esc(g.title)}” no nome e estas colunas na primeira linha: ${esc(g.cols)}. Depois clique em Atualizar.</p>`;
+    return `<h3 class="csub">A planilha ${esc(g.title)} ainda não foi encontrada</h3><p class="help">Crie no Drive uma Planilha Google com “${esc(g.title)}” no nome, na pasta Pendências ou solta na pasta ${esc(d.pasta || 'do hub')}, e compartilhe a pasta como Editor com a conta Google conectada ao hub. Pode deixar em branco: o hub cria as colunas. Depois clique em Atualizar.</p>`;
+  }
+  if (d.planilha.vazia) {
+    return `<h3 class="csub">A planilha ${link(d.planilha.arquivo)} está em branco</h3><p class="help">O hub pode criar as colunas nela: ${esc(g.cols)}. As datas, os valores e a lista de situações já ficam prontos para preencher.</p>
+      ${d.planilha.motivo ? `<p class="help pwarn">${esc(d.planilha.motivo)}</p>` : '<div class="brow"><button type="button" class="btn pri" data-cols>Criar as colunas na planilha</button></div>'}`;
   }
   const rows = d.planilha.tabelas.flatMap((t) => {
     const st = t.colunas.findIndex((c) => /situac|status/.test(fold(c))), val = t.colunas.findIndex((c) => /^valor/.test(fold(c)));
@@ -183,7 +188,16 @@ function drawSheet(d) {
   const money = (c) => /^(valor|diferenca)/.test(fold(c));
   const tables = d.planilha.tabelas.map((t) => `${d.planilha.tabelas.length > 1 ? `<h3 class="csub">${esc(t.aba)}</h3>` : ''}${wrap(t.colunas.map((c) => `<th${money(c) ? ' class="pnum"' : ''}>${esc(c)}</th>`).join(''),
     groups.get(pick).list.filter((r) => r.t === t).map(({ l }) => `<tr>${l.map((c, i) => (money(t.colunas[i]) ? `<td class="pnum">${cash(c)}</td>` : `<td>${esc(c)}</td>`)).join('')}</tr>`), 'Nenhuma linha aqui.')}`).join('');
-  return `<p class="help">Fonte: ${link(d.planilha.arquivo)}. Para incluir ou corrigir, abra a planilha e depois clique em Atualizar.</p><div class="cstats">${cards}</div>${tables || '<p class="help">A planilha está vazia.</p>'}`;
+  return `<p class="help">Fonte: ${link(d.planilha.arquivo)}. Para incluir ou corrigir, abra a planilha e depois clique em Atualizar.</p><div class="cstats">${cards}</div>${tables || '<p class="help">Não achei o cabeçalho da planilha. A primeira linha precisa ter o nome das colunas.</p>'}`;
+}
+
+async function createCols(b) {
+  const k = cur;
+  b.disabled = true; $('gmsg').textContent = 'Criando as colunas na planilha…';
+  try {
+    cache[k] = await api.createColumns(GESTAO[k].kind);
+    if (cur === k) { $('gmsg').textContent = 'Pronto: as colunas foram criadas na planilha.'; draw(); }
+  } catch (e) { if (cur === k) $('gmsg').textContent = e.message; b.disabled = false; }
 }
 
 function drawBookings(d) {
@@ -238,6 +252,7 @@ export function openGestao(hash) {
       const c = cache.cartas.cartas[b.dataset.i], a = b.dataset.act;
       if (a === 'new') openCard(null); else if (a === 'edit') openCard(c); else if (a === 'print') printCard(c); else markCard(c, a, b);
     });
+    $('gout').addEventListener('click', (e) => { const b = e.target.closest('[data-cols]'); if (b) createCols(b); });
     $('gout').addEventListener('click', (e) => { const b = e.target.closest('.cstat'); if (!b) return; if (cur === 'cartas') open = b.dataset.k; else pick = b.dataset.s; draw(); });
   }
   if (cur !== hash) { $('gq').value = ''; pick = ''; $('gbook').innerHTML = ''; $('gbmsg').textContent = ''; $('groom').open = false; closeCard(); }

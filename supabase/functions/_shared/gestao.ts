@@ -203,6 +203,47 @@ export function tablesText(tables: ReturnType<typeof parseTable>, words: string[
   return text || "A planilha está vazia ou sem cabeçalho.";
 }
 
+// Colunas das planilhas de remarcações e de estornos, para o hub criar numa planilha em branco.
+type NewColumn = { nome: string; largura: number; tipo?: "data" | "valor"; opcoes?: string[] };
+const date = (nome: string): NewColumn => ({ nome, largura: 125, tipo: "data" }), value = (nome: string): NewColumn => ({ nome, largura: 115, tipo: "valor" });
+export const SHEET_COLUMNS: Record<"remarcacoes" | "estornos", NewColumn[]> = {
+  remarcacoes: [
+    date("DATA DO PEDIDO"), { nome: "NOME DO HÓSPEDE", largura: 250 }, { nome: "RECIBO", largura: 110 },
+    date("CHECK-IN ANTERIOR"), date("CHECK-OUT ANTERIOR"), date("NOVO CHECK-IN"), date("NOVO CHECK-OUT"), value("VALOR PAGO"), value("DIFERENÇA"),
+    { nome: "SITUAÇÃO", largura: 125, opcoes: ["PENDENTE", "CONFIRMADA", "CANCELADA"] }, { nome: "OBSERVAÇÃO", largura: 300 },
+  ],
+  estornos: [
+    date("DATA DO PEDIDO"), { nome: "NOME DO HÓSPEDE", largura: 250 }, { nome: "RECIBO", largura: 110 }, value("VALOR"), { nome: "MOTIVO", largura: 200 },
+    { nome: "FORMA DE DEVOLUÇÃO", largura: 150 }, date("PRAZO"), date("DATA DO ESTORNO"),
+    { nome: "SITUAÇÃO", largura: 125, opcoes: ["PENDENTE", "FEITO", "CANCELADO"] }, { nome: "OBSERVAÇÃO", largura: 300 },
+  ],
+};
+export const isBlank = (grids: Grid[]) => grids.every((g) => g.rows.every((r) => r.every((c) => c === "")));
+
+// Cabeçalho, formatos de data e de valor e a lista de situações, no formato da API do Google Planilhas.
+export function headerRequests(sheetId: number, cols: NewColumn[]): unknown[] {
+  const column = (i: number) => ({ sheetId, startRowIndex: 1, startColumnIndex: i, endColumnIndex: i + 1 });
+  const white = { red: 1, green: 1, blue: 1 }, navy = { red: 0, green: 20 / 255, blue: 47 / 255 };
+  return [
+    { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } }, fields: "gridProperties.frozenRowCount" } },
+    {
+      updateCells: {
+        start: { sheetId, rowIndex: 0, columnIndex: 0 },
+        rows: [{ values: cols.map((c) => ({
+          userEnteredValue: { stringValue: c.nome },
+          userEnteredFormat: { backgroundColor: navy, textFormat: { bold: true, foregroundColor: white }, horizontalAlignment: "CENTER", verticalAlignment: "MIDDLE", wrapStrategy: "WRAP" },
+        })) }],
+        fields: "userEnteredValue,userEnteredFormat",
+      },
+    },
+    ...cols.flatMap((c, i) => [
+      { updateDimensionProperties: { range: { sheetId, dimension: "COLUMNS", startIndex: i, endIndex: i + 1 }, properties: { pixelSize: c.largura }, fields: "pixelSize" } },
+      ...(c.tipo ? [{ repeatCell: { range: column(i), cell: { userEnteredFormat: { numberFormat: c.tipo === "data" ? { type: "DATE", pattern: "dd/mm/yyyy" } : { type: "CURRENCY", pattern: "[$R$ -416]#,##0.00" } } }, fields: "userEnteredFormat.numberFormat" } }] : []),
+      ...(c.opcoes ? [{ setDataValidation: { range: column(i), rule: { condition: { type: "ONE_OF_LIST", values: c.opcoes.map((v) => ({ userEnteredValue: v })) }, strict: true, showCustomUi: true } } }] : []),
+    ]),
+  ];
+}
+
 /* ---------- marcações no rooming list ---------- */
 type Booking = { obs: string; apagar: string };
 export const isRebooked = (x: Booking) => /remarca/.test(fold(x.obs));

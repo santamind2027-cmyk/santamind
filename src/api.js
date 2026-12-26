@@ -217,6 +217,8 @@ export const caixaCall = (what = '', payload = {}) => driveCall(what ? `caixa.${
 
 // Gerenciamento: cartas de crédito, remarcações e estornos, lidos das planilhas (sem IA).
 export const gestaoCall = (kind, payload = {}) => driveCall('gestao', { kind, ...payload });
+// Cria as colunas numa planilha de remarcações ou estornos em branco e devolve a planilha relida.
+export const createColumns = (kind) => driveCall('gestao.colunas', { kind });
 
 // Cartas de crédito: grava na planilha e devolve a lista já relida. Sem "alvo", cria uma carta.
 export const saveCard = (carta, alvo) => driveCall('cartas.salvar', { carta, alvo });
