@@ -1,10 +1,11 @@
 // Função "drive": navegação e busca no Google Drive do hotel, direto pela API do Google.
 // Não chama nenhuma IA, então não gasta crédito. Cada parte exige um agente liberado para a pessoa.
-// Só lê, menos em "cartas.salvar", "cartas.marcar" e "cartas.reativar", que gravam na planilha de cartas de crédito.
+// Só lê, menos em "cartas.salvar", "cartas.marcar" e "cartas.reativar", que gravam na planilha de cartas de crédito,
+// e em "caixa.lancar", "caixa.fechar" e "caixa.abrir", que gravam na planilha de fechamento de caixa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { CARD_FIELDS, type CardForm, type Mark } from "../_shared/gestao.ts";
-import { browse, type CardTarget, DriveError, estadaLookup, gestaoLookup, type GestaoKind, gestaoRooming, restoreCard, roomingLookup, roomingPeriod, saveCard, search } from "../_shared/drive.ts";
+import { browse, caixaLookup, type CardTarget, closeCaixa, DriveError, estadaLookup, gestaoLookup, type GestaoKind, gestaoRooming, newCaixa, restoreCard, roomingLookup, roomingPeriod, saveCaixaItem, saveCard, search } from "../_shared/drive.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
   // Qual agente dá acesso a cada parte: consulta do rooming list, conferência, planilhas ou o Drive em si.
-  const need = action === "rooming" ? ["dayuse", "reservas", "docs", "estada"] : action === "rooming.period" ? ["reservas"] : action === "estada" ? ["estada"]
+  const need = action === "rooming" ? ["dayuse", "reservas", "docs", "estada"] : action === "rooming.period" ? ["reservas"] : action === "estada" || action === "caixa" || action.startsWith("caixa.") ? ["estada"]
     : action === "gestao" || action.startsWith("cartas.") ? ["gestao"] : ["docs"];
   if (!canUse(profile, ...need)) return json({ error: NOT_ALLOWED }, 403);
   try {
@@ -47,6 +48,20 @@ Deno.serve(async (req) => {
     }
     if (body.action === "rooming.period") return json(await roomingPeriod(admin, str(body.from, 10), str(body.to, 10)));
     if (body.action === "estada") return json(await estadaLookup(admin, str(body.from, 10), str(body.to, 10)));
+    if (action === "caixa") return json(await caixaLookup(admin, str(body.aba, 100) ? String(body.aba) : undefined));
+    if (action.startsWith("caixa.")) {
+      if (!profile?.active) return json({ error: "Seu acesso está desativado." }, 403);
+      const aba = typeof body.aba === "string" ? body.aba.slice(0, 100) : "";
+      if (action === "caixa.abrir") return json(await newCaixa(admin, str(body.de, 10), str(body.ate, 10)));
+      if (!aba) return json({ error: "Escolha um caixa." }, 400);
+      if (action === "caixa.fechar") return json(await closeCaixa(admin, aba, body.real));
+      if (action !== "caixa.lancar" || !["entrada", "saida"].includes(String(body.tipo))) return json({ error: "Pedido inválido." }, 400);
+      const old = body.antes as { desc?: unknown; valor?: unknown } | null | undefined;
+      return json(await saveCaixaItem(admin, aba, {
+        tipo: body.tipo as "entrada" | "saida", linha: Number(body.linha) || null, desc: str(body.desc, 120).replace(/\s+/g, " "), valor: body.valor, apagar: body.apagar === true,
+        antes: old ? { desc: String(old.desc ?? ""), valor: typeof old.valor === "number" ? old.valor : null } : null,
+      }));
+    }
     if (body.action === "gestao") {
       const kind = str(body.kind, 20), y = Number(body.year), m = Number(body.month), months = Number(body.months) || 1;
       if (!["cartas", "remarcacoes", "estornos"].includes(kind)) return json({ error: "Função inválida." }, 400);
