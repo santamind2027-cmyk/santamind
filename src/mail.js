@@ -1,5 +1,6 @@
 // Aba E-mail: a caixa de entrada de cada pessoa, direto pelo IMAP. A IA só entra nos botões de IA e nos horários que a pessoa ligar.
 import * as api from './api.js';
+import { next, weekText, weekBoxes } from './tarefas.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,7 +13,7 @@ const when = (d) => {
 };
 const who = (s) => (s || '').replace(/\s*<[^>]*>$/, '') || s || '';
 
-let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false, organizing = false, sched = null, times = [], total = 0, unseen = null;
+let ready = false, busy = false, page = 0, q = '', items = [], st = null, openUid = null, cur = null, replyAll = false, organizing = false, sched = null, times = [], dates = [], total = 0, unseen = null;
 
 const msg = (t) => { $('mmsg').textContent = t || ''; };
 
@@ -96,14 +97,35 @@ function scanText(r) {
 
 function drawSched() {
   if (!sched) return;
-  const auto = sched.enabled ? `Varredura automática às ${sched.times.join(', ')}.` : 'Varredura automática desligada.';
+  const nx = sched.enabled ? next(sched.times, sched.weekdays, sched.dates) : null;
+  const auto = nx ? `Próxima verificação automática: ${nx.text}.` : 'Nenhuma verificação automática agendada.';
   $('mlast').textContent = `${auto}${sched.last_run_at ? ` Última: ${new Date(sched.last_run_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}, ${scanText(sched.last_result)}` : ''}`;
 }
+const dateText = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} às ${d.slice(11)}`;
+const localNow = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16).replace(' ', 'T');
 function drawTimes() {
-  $('matimes').innerHTML = times.map((t) => `<li><button type="button" class="btn mini" data-t="${esc(t)}" aria-label="Remover ${esc(t)}">${esc(t)} ✕</button></li>`).join('');
+  const chips = (list, text) => list.map((t) => `<li><button type="button" class="btn mini" data-t="${esc(t)}" aria-label="Remover ${esc(text(t))}">${esc(text(t))} ✕</button></li>`).join('');
+  $('matimes').innerHTML = chips(times, (t) => t);
+  $('madates').innerHTML = chips(dates, dateText);
+}
+function fillSched() {
+  times = [...sched.times]; dates = sched.dates.filter((d) => d > localNow());
+  $('maweek').innerHTML = weekBoxes(sched.weekdays);
+  $('maon').checked = sched.enabled; $('madraft').checked = sched.drafts;
+  drawTimes();
+}
+function schedText() {
+  if (!sched.enabled) return 'Salvo. A verificação automática está desligada.';
+  return `Salvo. Os e-mails serão verificados ${[sched.times.length && weekText(sched.times, sched.weekdays), sched.dates.length && `em ${sched.dates.map(dateText).join(', ')}`].filter(Boolean).join(' e também ')}.`;
+}
+// Horário ou data nova na lista; quem adiciona quer que rode, então a verificação já fica ligada.
+function addSlot(list, value) {
+  if (!/[05]$/.test(value)) { $('mamsg').textContent = 'Use horários de 5 em 5 minutos, como 08:00 ou 14:35.'; return list; }
+  $('maon').checked = true; $('mamsg').textContent = 'Clique em Salvar agendamento para valer.';
+  return [...new Set([...list, value])].sort();
 }
 async function loadSched() {
-  try { sched = await api.mailCall('schedule.get'); drawSched(); }
+  try { sched = await api.mailSchedule(); drawSched(); }
   catch { /* a caixa funciona sem isto */ }
 }
 
@@ -240,23 +262,31 @@ export function openMail() {
       if (f.hidden && !sched) await loadSched();
       f.hidden = !f.hidden; $('mhours').setAttribute('aria-expanded', String(!f.hidden));
       if (f.hidden) return;
-      times = [...(sched?.times ?? [])];
-      $('maon').checked = !!sched?.enabled; $('madraft').checked = sched?.drafts !== false; $('mamsg').textContent = '';
-      drawTimes();
+      $('mamsg').textContent = sched ? '' : 'Não consegui carregar o agendamento. Feche e abra de novo.';
+      const now = localNow().slice(0, 10);
+      $('madate').min = now; $('madate').value ||= now;
+      if (sched) fillSched();
     });
     $('maadd').addEventListener('click', () => {
       const t = $('matime').value;
       if (!t) return;
-      times = [...new Set([...times, t])].sort(); drawTimes();
+      times = addSlot(times, t); drawTimes();
     });
+    $('madadd').addEventListener('click', () => {
+      const d = $('madate').value, t = $('madtime').value;
+      if (!d || !t) { $('mamsg').textContent = 'Escolha a data e o horário.'; return; }
+      if (`${d}T${t}` <= localNow()) { $('mamsg').textContent = 'Essa data e horário já passaram.'; return; }
+      dates = addSlot(dates, `${d}T${t}`); drawTimes();
+    });
+    $('madates').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { dates = dates.filter((t) => t !== b.dataset.t); drawTimes(); } });
     $('matimes').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { times = times.filter((t) => t !== b.dataset.t); drawTimes(); } });
     $('mauto').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.submitter; if (btn) btn.disabled = true;
       try {
-        sched = await api.mailCall('schedule.save', { enabled: $('maon').checked, times, drafts: $('madraft').checked });
-        drawSched();
-        $('mamsg').textContent = sched.enabled ? `Salvo. A caixa será vasculhada todos os dias às ${sched.times.join(', ')}.` : 'Salvo. A varredura automática está desligada.';
+        sched = await api.saveMailSchedule({ enabled: $('maon').checked, times, dates, drafts: $('madraft').checked, weekdays: [...$('maweek').querySelectorAll(':checked')].map((x) => Number(x.dataset.w)) });
+        drawSched(); fillSched();
+        $('mamsg').textContent = schedText();
       } catch (x) { $('mamsg').textContent = x.message; }
       finally { if (btn) btn.disabled = false; }
     });

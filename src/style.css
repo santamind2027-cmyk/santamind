@@ -220,7 +220,7 @@ code{background:var(--bg);padding:2px 6px;border-radius:6px;font-size:13px;overf
 .mtag{display:inline-block;margin-right:6px;padding:0 8px;border-radius:999px;background:var(--raised);color:var(--accent);font-size:12px;font-weight:700}
 .mtag.done{background:var(--ok);color:#fff}
 .mauto{margin:0 0 12px;padding:16px;border:1px solid var(--line);border-radius:12px}
-.mauto .brow input{flex:0 0 auto;width:140px}
+.mauto .brow input{flex:0 0 auto;width:140px}.mauto .brow input[type=date]{width:170px}.mauto h4{margin:8px 0 0;font-size:15px}.matimes:empty{display:none}
 .mauto label.chk{justify-content:flex-start}.mauto label.chk input{flex:none}.mauto .help{margin:0}
 .matimes{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .mdate{font-size:12px;white-space:nowrap}

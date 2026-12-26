@@ -300,6 +300,17 @@ export async function loadTasks() {
   if (error) throw new Error(error.message);
   return Object.fromEntries([...tasks.data.map((t) => [t.kind, t]), ...mail.data.map((m) => ['email', m])]);
 }
+// Agendamento da verificação de e-mails da pessoa (o mesmo registro que o painel mostra).
+export async function mailSchedule() {
+  const { data, error } = await sb.rpc('my_mail_task');
+  if (error) throw new Error(error.message);
+  return data[0] ?? { enabled: false, times: [], weekdays: [0, 1, 2, 3, 4, 5, 6], dates: [], drafts: true, last_run_at: null, last_result: null };
+}
+export async function saveMailSchedule({ enabled, times, weekdays, dates, drafts }) {
+  const { error } = await sb.rpc('save_mail_schedule', { p_enabled: enabled, p_times: times, p_weekdays: weekdays, p_dates: dates, p_drafts: drafts });
+  if (error) throw new Error(error.message);
+  return mailSchedule();
+}
 export async function saveTask(kind, { enabled, times, day, dow, weekdays }) {
   const { error } = await sb.rpc('save_agent_task', { p_kind: kind, p_enabled: enabled, p_times: times, p_day: day, p_dow: dow, p_weekdays: weekdays });
   if (error) throw new Error(error.message);
