@@ -5,6 +5,7 @@ import * as XLSX from "npm:xlsx@0.18.5";
 import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, headerRequests, headerWithoutOrder, isBlank, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, orderRequests, parseCards, parseTable, SHEET_COLUMNS, tablesText, workbookGrids } from "./gestao.ts";
 import { type Caixa, CaixaError, caixaText, type Change, closeRequests, itemRequests, openRequests, parseCaixa, sobraOf, sobraRequests, tabMonth, tabName } from "./caixa.ts";
 import { estada, estadaText } from "./estada.ts";
+import { parseRebooks, RebookError, type RebookForm, rebookRequests, type RebookSheet, type RebookTarget, rebookView } from "./remarcacoes.ts";
 import { answerRooming, datedRooms, type LooseRow, parseRooming, queryRooming } from "./rooming.ts";
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
@@ -406,7 +407,7 @@ const hubFolder = async (admin: SupabaseClient) => {
 const todayIso = () => { const t = todaySP(); return `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`; };
 const fileRef = (f: DriveFile) => ({ nome: f.name, link: f.webViewLink ?? null, alterado: f.modifiedTime ?? null });
 
-/* API do Google Planilhas: só para as cartas de crédito e o fechamento de caixa, que são editados pelo hub. */
+/* API do Google Planilhas: só para as cartas de crédito, as remarcações e o fechamento de caixa, que são editados pelo hub. */
 export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 async function sheetsApi(token: string, path: string, body?: unknown) {
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${path}`, {
@@ -572,7 +573,16 @@ export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind) {
   const wb = file ? await workbook(token, file) : null;
   if (!file || !wb) return { pasta: folder.folder_name ?? null, planilha: null };
   const grids = workbookGrids(wb), vazia = isBlank(grids), semPedido = kind === "remarcacoes" && headerWithoutOrder(grids[0]) >= 0;
-  return { pasta: folder.folder_name ?? null, planilha: { arquivo: fileRef(file), tabelas: parseTable(wb), vazia, semPedido, motivo: vazia || semPedido ? editBlock(file, folder) : "" } };
+  // Remarcações podem ser lançadas pelo hub: a lista vem com a linha de cada pedido.
+  let pedidos = null;
+  if (kind === "remarcacoes" && !vazia) {
+    let block = editBlock(file, folder), first: Grid | undefined = grids[0];
+    // Lê pelo mesmo caminho da gravação, para a conferência antes de salvar comparar valores iguais.
+    if (!block) try { first = (await sheetGrids(token, file.id)).grids[0]; } catch (e) { if (!(e instanceof DriveError)) throw e; block = e.message; }
+    const sheet = parseRebooks(first);
+    pedidos = sheet && rebookView(sheet, todaySP().y, block);
+  }
+  return { pasta: folder.folder_name ?? null, planilha: { arquivo: fileRef(file), tabelas: parseTable(wb), pedidos, vazia, semPedido, motivo: vazia || semPedido ? editBlock(file, folder) : "" } };
 }
 
 // Cria as colunas de remarcações ou de estornos numa planilha em branco, relida na hora. Se a de remarcações já tem
@@ -587,6 +597,21 @@ export async function createColumns(admin: SupabaseClient, kind: "remarcacoes" |
   if (!isBlank(grids) && row < 0) throw new DriveError("A planilha já tem alguma coisa escrita, então não mexi nela. Clique em Atualizar.");
   await sheetsApi(token, `${encodeURIComponent(file.id)}:batchUpdate`, { requests: row >= 0 ? orderRequests(sheets[0].sheetId, row) : headerRequests(sheets[0].sheetId, SHEET_COLUMNS[kind]) });
   return gestaoLookup(admin, kind);
+}
+
+// Cria um pedido de remarcação (sem alvo) ou altera o da linha indicada, relendo a planilha antes e depois de gravar.
+export async function saveRebook(admin: SupabaseClient, target: RebookTarget | null, form: RebookForm) {
+  const token = await driveToken(admin), folder = await hubFolder(admin), file = await subjectSheet(token, folder.folder_id, "remarcacoes");
+  if (!file) throw new DriveError("Não encontrei a planilha. Clique em Atualizar.");
+  const block = editBlock(file, folder);
+  if (block) throw new DriveError(block);
+  const { grids, sheets } = await sheetGrids(token, file.id), sheet: RebookSheet | null = parseRebooks(grids[0]);
+  if (!sheet) throw new DriveError("Não achei o cabeçalho da planilha. A primeira linha precisa ter o nome das colunas.");
+  let requests: unknown[];
+  try { requests = rebookRequests(sheet, sheets[0].sheetId, target, form); }
+  catch (e) { if (e instanceof RebookError) throw new DriveError(e.message); throw e; }
+  if (requests.length) await sheetsApi(token, `${encodeURIComponent(file.id)}:batchUpdate`, { requests });
+  return gestaoLookup(admin, "remarcacoes");
 }
 
 // Conferência opcional: o que está marcado no rooming list (observação ou A PAGAR negativo) no período.
