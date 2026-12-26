@@ -277,6 +277,25 @@
       <p id="gcardMsg" class="help pwarn" role="alert"></p>
       <div class="brow"><button class="btn pri" type="submit">Salvar na planilha</button><button class="btn" type="button" id="gcardOff">Fechar</button></div>
     </form>
+    <form id="grem" class="sform gcard" hidden>
+      <h3 id="gremTitle"></h3>
+      <div class="frow k3">
+        <label>Nome do hóspede<input name="hospede" maxlength="200" required></label>
+        <label>Número do pedido<input name="pedido" maxlength="40"></label>
+        <label>Data do pedido<input name="data" type="date"></label>
+        <label>Recibo<input name="recibo" maxlength="60"></label>
+        <label>Check-in anterior<input name="entradaAntes" type="date"></label>
+        <label>Check-out anterior<input name="saidaAntes" type="date"></label>
+        <label>Situação<select name="situacao"></select></label>
+        <label>Novo check-in<input name="entrada" type="date"></label>
+        <label>Novo check-out<input name="saida" type="date"></label>
+        <label>Valor pago<input name="valor" maxlength="40" inputmode="decimal" placeholder="1.250,00"></label>
+        <label>Diferença<input name="diferenca" maxlength="40" placeholder="150,00 ou -150,00"></label>
+      </div>
+      <label>Observação<textarea name="obs" rows="2" maxlength="1000"></textarea></label>
+      <p id="gremMsg" class="help pwarn" role="alert"></p>
+      <div class="brow"><button class="btn pri" type="submit">Salvar na planilha</button><button class="btn" type="button" id="gremOff">Fechar</button></div>
+    </form>
     <details id="gconds" class="psetup gconds" hidden>
       <summary>Condições de uso cadastradas</summary>
       <p class="help">Escolha estas condições ao criar, editar ou gerar uma carta. Elas saem em letras pequenas no documento.</p>

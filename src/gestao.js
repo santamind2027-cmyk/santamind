@@ -1,8 +1,9 @@
 // Agente de Gerenciamento: cartas de crédito, remarcações e estornos, direto das planilhas do Drive.
-// Não usa IA. As cartas são criadas e editadas aqui e gravadas na planilha; em estornos e remarcações,
+// Não usa IA. Cartas e remarcações são criadas e editadas aqui e gravadas na planilha; em estornos,
 // o hub só cria as colunas da planilha em branco e depois lê.
 import * as api from './api.js';
 import { abrirCarta, cartaFalta } from './carta.js';
+import { fillForm, readForm, rebookHead, rebookRows, statusOf, textOf } from './remarcacoes.js';
 import { caixas, juntar, limpar, marcadas, separar } from './condicoes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,8 +20,8 @@ export const GESTAO = {
     find: 'Hóspede, CPF, número da carta ou observação',
   },
   remarcacoes: {
-    kind: 'remarcacoes', title: 'Remarcações', menu: 'Pedidos e situação',
-    desc: 'Os pedidos da planilha Remarcações do Drive, por situação. Esta tela não usa IA e não altera os pedidos.',
+    kind: 'remarcacoes', title: 'Remarcações', menu: 'Lançar, editar e acompanhar',
+    desc: 'Os pedidos da planilha Remarcações do Drive, por situação. O que você salva aqui é gravado na própria planilha. Esta tela não usa IA.',
     find: 'Hóspede, recibo ou qualquer palavra', cols: 'NÚMERO DO PEDIDO, DATA DO PEDIDO, NOME DO HÓSPEDE, RECIBO, CHECK-IN ANTERIOR, CHECK-OUT ANTERIOR, NOVO CHECK-IN, NOVO CHECK-OUT, VALOR PAGO, DIFERENÇA, SITUAÇÃO e OBSERVAÇÃO',
     note: 'Reservas com “remarcação” na observação do rooming list, para ver se alguma ficou fora da planilha.',
   },
@@ -176,6 +177,8 @@ function drawSheet(d) {
     return `<h3 class="csub">A planilha ${link(d.planilha.arquivo)} está em branco</h3><p class="help">O hub pode criar as colunas nela: ${esc(g.cols)}. As datas, os valores e a lista de situações já ficam prontos para preencher.</p>
       ${d.planilha.motivo ? `<p class="help pwarn">${esc(d.planilha.motivo)}</p>` : '<div class="brow"><button type="button" class="btn pri" data-cols>Criar as colunas na planilha</button></div>'}`;
   }
+  const falta = !d.planilha.semPedido || d.planilha.motivo ? '' : '<div class="brow"><button type="button" class="btn" data-cols>Incluir a coluna NÚMERO DO PEDIDO</button></div>';
+  if (d.planilha.pedidos) return falta + drawRebooks(d.planilha);
   const rows = d.planilha.tabelas.flatMap((t) => {
     const st = t.colunas.findIndex((c) => /situac|status/.test(fold(c))), val = t.colunas.findIndex((c) => /^valor/.test(fold(c)));
     return t.linhas.map((l) => ({ t, l, val, st: st < 0 ? '' : l[st].trim() || 'Sem situação' }));
@@ -188,8 +191,49 @@ function drawSheet(d) {
   const money = (c) => /^(valor|diferenca)/.test(fold(c));
   const tables = d.planilha.tabelas.map((t) => `${d.planilha.tabelas.length > 1 ? `<h3 class="csub">${esc(t.aba)}</h3>` : ''}${wrap(t.colunas.map((c) => `<th${money(c) ? ' class="pnum"' : ''}>${esc(c)}</th>`).join(''),
     groups.get(pick).list.filter((r) => r.t === t).map(({ l }) => `<tr>${l.map((c, i) => (money(t.colunas[i]) ? `<td class="pnum">${cash(c)}</td>` : `<td>${esc(c)}</td>`)).join('')}</tr>`), 'Nenhuma linha aqui.')}`).join('');
-  const falta = !d.planilha.semPedido || d.planilha.motivo ? '' : '<div class="brow"><button type="button" class="btn" data-cols>Incluir a coluna NÚMERO DO PEDIDO</button></div>';
-  return `${falta}<p class="help">Fonte: ${link(d.planilha.arquivo)}. Para incluir ou corrigir, abra a planilha e depois clique em Atualizar.</p><div class="cstats">${cards}</div>${tables || '<p class="help">Não achei o cabeçalho da planilha. A primeira linha precisa ter o nome das colunas.</p>'}`;
+  return `<p class="help">Fonte: ${link(d.planilha.arquivo)}. Para incluir ou corrigir, abra a planilha e depois clique em Atualizar.</p><div class="cstats">${cards}</div>${tables || '<p class="help">Não achei o cabeçalho da planilha. A primeira linha precisa ter o nome das colunas.</p>'}`;
+}
+
+function drawRebooks({ arquivo, pedidos: p }) {
+  const found = p.itens.filter((x) => match(textOf(x))), groups = new Map([['', { label: 'Todos', list: found }], ...p.situacoes.map((s) => [fold(s), { label: s[0] + s.slice(1).toLowerCase(), list: [] }])]);
+  found.forEach((x) => { const s = statusOf(x), k = fold(s); if (!groups.has(k)) groups.set(k, { label: s, list: [] }); groups.get(k).list.push(x); });
+  if (!groups.has(pick)) pick = '';
+  const cards = [...groups].map(([k, x]) => `<button type="button" class="cstat${pick === k ? ' on' : ''}" data-s="${esc(k)}" aria-pressed="${pick === k}"><span>${esc(x.label)}</span><b>${x.list.length}</b><small>${brl(x.list.reduce((s, y) => s + (toNumber(y.form.valor) || 0), 0))}</small></button>`).join('');
+  return `<div class="gtop"><p class="help">Fonte: ${link(arquivo)}. Os valores somam a coluna VALOR PAGO.</p>${p.ok ? '<button type="button" class="btn pri" data-rem="new">Nova remarcação</button>' : ''}</div>
+    ${p.ok ? '' : `<p class="help pwarn">${esc(p.motivo)}</p>`}<div class="cstats">${cards}</div>${wrap(rebookHead(p), rebookRows(p, groups.get(pick).list, cash), 'Nenhuma remarcação aqui.')}`;
+}
+
+let rebook = null; // pedido aberto no formulário; null é um pedido novo
+const closeRebook = () => { $('grem').hidden = true; rebook = null; };
+function openRebook(x) {
+  const f = $('grem');
+  rebook = x;
+  fillForm(f, cache.remarcacoes.planilha.pedidos, x, today());
+  $('gremTitle').textContent = x ? `Editar a remarcação de ${x.form.hospede || 'hóspede sem nome'}` : 'Nova remarcação';
+  $('gremMsg').textContent = ''; f.hidden = false;
+  f.scrollIntoView({ block: 'nearest' }); f.elements.hospede.focus();
+}
+const rebookTarget = (x) => (x ? { linha: x.linha, antes: x.form } : null);
+async function saveRebook(e) {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector('[type=submit]'), was = rebook, form = readForm(f, was);
+  b.disabled = true; $('gremMsg').textContent = '';
+  try {
+    cache.remarcacoes = await api.saveRebook(form, rebookTarget(was));
+    closeRebook();
+    if (cur === 'remarcacoes') { $('gmsg').textContent = `Remarcação de ${form.hospede} salva na planilha.`; draw(); }
+  } catch (x) { $('gremMsg').textContent = x.message; }
+  b.disabled = false;
+}
+async function markRebook(x, situacao, b) {
+  const done = { CONFIRMADA: 'confirmada', CANCELADA: 'cancelada', PENDENTE: 'pendente' }[situacao], who = `a remarcação de ${x.form.hospede || 'hóspede sem nome'}`;
+  if (!confirm(`Marcar ${who} como ${done}?${situacao === 'CANCELADA' ? '\nEla continua na planilha, só muda a situação.' : ''}`)) return;
+  b.disabled = true; $('gmsg').textContent = 'Gravando na planilha…';
+  try {
+    cache.remarcacoes = await api.saveRebook({ ...x.form, situacao }, rebookTarget(x));
+    closeRebook();
+    if (cur === 'remarcacoes') { $('gmsg').textContent = `Pronto: ${who} está ${done}.`; draw(); }
+  } catch (e) { if (cur === 'remarcacoes') $('gmsg').textContent = e.message; b.disabled = false; }
 }
 
 async function createCols(b) {
@@ -216,7 +260,7 @@ function draw() {
 
 async function load(fresh) {
   const k = cur, n = ++seq;
-  if (fresh) { delete cache[k]; closeCard(); }
+  if (fresh) { delete cache[k]; closeCard(); closeRebook(); }
   if (!cache[k]) {
     $('gout').innerHTML = ''; $('gmsg').textContent = 'Abrindo a planilha no Drive…';
     try { cache[k] = await api.gestaoCall(GESTAO[k].kind); }
@@ -245,6 +289,13 @@ export function openGestao(hash) {
     $('gperiod').addEventListener('submit', (e) => { e.preventDefault(); loadBookings(); });
     $('gq').addEventListener('input', draw);
     $('gcard').addEventListener('submit', saveCard);
+    $('grem').addEventListener('submit', saveRebook);
+    $('gremOff').addEventListener('click', closeRebook);
+    $('gout').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rem]'); if (!b) return;
+      const x = cache.remarcacoes.planilha.pedidos.itens[b.dataset.i], a = b.dataset.rem;
+      if (a === 'new') openRebook(null); else if (a === 'edit') openRebook(x); else markRebook(x, a, b);
+    });
     $('gcardOff').addEventListener('click', closeCard);
     $('gcondForm').addEventListener('submit', addCond);
     $('gcondList').addEventListener('click', (e) => { const b = e.target.closest('[data-cond]'); if (b) condAction(b); });
@@ -256,7 +307,7 @@ export function openGestao(hash) {
     $('gout').addEventListener('click', (e) => { const b = e.target.closest('[data-cols]'); if (b) createCols(b); });
     $('gout').addEventListener('click', (e) => { const b = e.target.closest('.cstat'); if (!b) return; if (cur === 'cartas') open = b.dataset.k; else pick = b.dataset.s; draw(); });
   }
-  if (cur !== hash) { $('gq').value = ''; pick = ''; $('gbook').innerHTML = ''; $('gbmsg').textContent = ''; $('groom').open = false; closeCard(); }
+  if (cur !== hash) { $('gq').value = ''; pick = ''; $('gbook').innerHTML = ''; $('gbmsg').textContent = ''; $('groom').open = false; closeCard(); closeRebook(); }
   cur = hash;
   const g = GESTAO[hash];
   $('gtitle').textContent = g.title; $('gdesc').textContent = g.desc; $('gq').placeholder = g.find;

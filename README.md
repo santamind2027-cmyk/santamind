@@ -132,6 +132,7 @@ O agente **Gerenciamento** (`src/gestao.js`, `supabase/functions/_shared/gestao.
   As condições são cadastradas pela equipe na própria tela (tabela `card_conditions`) e as escolhidas em cada carta ficam na coluna OBSERVAÇÃO.
   Toda a equipe pode criar, editar, marcar como utilizada e cancelar; o hub grava na própria planilha pela Google Sheets API (ativada no projeto do Google Cloud) com a conta conectada, que precisa ser Editora. Utilizada fica marcada na coluna OBSERVAÇÃO. Cancelada sai da planilha e fica guardada no hub (tabela `cancelled_cards`), de onde pode ser reativada.
 - **Estornos** e **Remarcações:** planilhas com "Estornos" e "Remarcações" no nome, soltas na mesma pasta ou na pasta "Pendências", dentro ou fora dela. Se a planilha estiver em branco, a tela oferece um botão que cria as colunas. A tela mostra as colunas que existirem, com totais pela coluna SITUAÇÃO e pela coluna VALOR.
+  As remarcações podem ser lançadas, editadas e ter a situação mudada pelo hub (`src/remarcacoes.js`, `_shared/remarcacoes.ts`), que grava na própria planilha. Cancelar só muda a situação; nenhuma linha é apagada.
 - **Conferir com o rooming list:** opcional nas duas telas; lista reservas com "remarcação" na observação, ou com A PAGAR negativo, para achar o que ficou fora da planilha.
 
 ## Conferência de pagamentos (administradores)
