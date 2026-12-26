@@ -2,7 +2,7 @@
 // O token fica no cofre; aqui ele vira um token de acesso curto a cada pedido.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, parseCards, parseTable, tablesText, workbookGrids } from "./gestao.ts";
+import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, headerRequests, isBlank, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, parseCards, parseTable, SHEET_COLUMNS, tablesText, workbookGrids } from "./gestao.ts";
 import { type Caixa, CaixaError, caixaText, type Change, closeRequests, itemRequests, openRequests, parseCaixa, sobraOf, sobraRequests, tabMonth, tabName } from "./caixa.ts";
 import { estada, estadaText } from "./estada.ts";
 import { answerRooming, datedRooms, type LooseRow, parseRooming, queryRooming } from "./rooming.ts";
@@ -382,9 +382,17 @@ const SHEET: Record<GestaoKind, { find: string; re: RegExp }> = {
 };
 
 // Planilha com esse assunto no nome, solta na pasta do hub (ou no Drive todo, se nenhuma pasta foi escolhida).
+// As de remarcações e estornos também podem ficar na pasta "Pendências", dentro ou fora da pasta do hub.
 async function subjectSheet(token: string, root: string | undefined, kind: GestaoKind): Promise<DriveFile | null> {
+  const file = await sheetIn(token, root ? [root] : [], kind);
+  if (file || !root || kind === "cartas") return file;
+  const res = await api(token, "/files", { q: `trashed = false and mimeType = '${FOLDER}' and name contains 'pend'`, fields: "files(id,name)", pageSize: "50", includeItemsFromAllDrives: "true", corpora: "allDrives" });
+  const folders = ((await res.json()).files ?? []).filter((f: DriveFile) => /^pendencias?$/.test(strip(f.name.toLowerCase()).trim())).map((f: DriveFile) => f.id);
+  return folders.length ? sheetIn(token, folders, kind) : null;
+}
+async function sheetIn(token: string, folders: string[], kind: GestaoKind): Promise<DriveFile | null> {
   const scope = ["trashed = false", `name contains '${SHEET[kind].find}'`];
-  if (root) scope.push(`'${q(root)}' in parents`);
+  if (folders.length) scope.push(`(${folders.map((id) => `'${q(id)}' in parents`).join(" or ")})`);
   const res = await api(token, "/files", { q: scope.join(" and "), fields: FIELDS, orderBy: "modifiedTime desc", pageSize: "50", includeItemsFromAllDrives: "true", corpora: "allDrives" });
   const files: DriveFile[] = (await res.json()).files ?? [];
   return files.find((f) => (f.mimeType === GSHEET || XLSX_MIME.test(f.mimeType)) && SHEET[kind].re.test(strip(f.name.toLowerCase()))) ?? null;
@@ -562,7 +570,21 @@ export async function gestaoLookup(admin: SupabaseClient, kind: GestaoKind) {
   if (kind === "cartas") return cardsView(admin, await readCards(token, folder));
   const file = await subjectSheet(token, folder.folder_id, kind);
   const wb = file ? await workbook(token, file) : null;
-  return { pasta: folder.folder_name ?? null, planilha: file && wb ? { arquivo: fileRef(file), tabelas: parseTable(wb) } : null };
+  if (!file || !wb) return { pasta: folder.folder_name ?? null, planilha: null };
+  const vazia = isBlank(workbookGrids(wb));
+  return { pasta: folder.folder_name ?? null, planilha: { arquivo: fileRef(file), tabelas: parseTable(wb), vazia, motivo: vazia ? editBlock(file, folder) : "" } };
+}
+
+// Cria as colunas de remarcações ou de estornos. Só mexe em planilha totalmente em branco, relida na hora.
+export async function createColumns(admin: SupabaseClient, kind: "remarcacoes" | "estornos") {
+  const token = await driveToken(admin), folder = await hubFolder(admin), file = await subjectSheet(token, folder.folder_id, kind);
+  if (!file) throw new DriveError("Não encontrei a planilha. Clique em Atualizar.");
+  const block = editBlock(file, folder);
+  if (block) throw new DriveError(block);
+  const { grids, sheets } = await sheetGrids(token, file.id);
+  if (!isBlank(grids)) throw new DriveError("A planilha já tem alguma coisa escrita, então não mexi nela. Clique em Atualizar.");
+  await sheetsApi(token, `${encodeURIComponent(file.id)}:batchUpdate`, { requests: headerRequests(sheets[0].sheetId, SHEET_COLUMNS[kind]) });
+  return gestaoLookup(admin, kind);
 }
 
 // Conferência opcional: o que está marcado no rooming list (observação ou A PAGAR negativo) no período.
@@ -589,7 +611,7 @@ export async function gestaoContext(admin: SupabaseClient, message: string): Pro
       const label = kind === "remarcacoes" ? "Remarcações" : "Estornos";
       const file = await subjectSheet(token, folder.folder_id, kind);
       const wb = file ? await workbook(token, file) : null;
-      if (!file || !wb) return `--- ${label}: a planilha ainda não existe na pasta do hub (o nome precisa ter "${label}").`;
+      if (!file || !wb) return `--- ${label}: não encontrei a planilha na pasta do hub nem na pasta Pendências (o nome precisa ter "${label}").`;
       return `--- ${label} (planilha "${file.name}"; ${file.webViewLink ?? ""})\n${tablesText(parseTable(wb), words)}`;
     }),
     readCards(token, folder).then(({ file, cards }) => `--- Cartas de crédito (planilha "${file.name}"; ${file.webViewLink ?? ""})\n${cardsText(cards, words)}`)
