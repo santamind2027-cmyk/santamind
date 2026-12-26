@@ -589,7 +589,8 @@ body.modal{overflow:hidden}
 #etabs{flex-wrap:wrap}
 #caixaBox .cstat{cursor:default;align-content:start}#caixaBox .cstat b{font-size:24px;font-variant-numeric:tabular-nums}
 .cxrow{display:grid;grid-template-columns:130px minmax(0,1fr) 160px auto;gap:12px;align-items:end}.cxrow.cxclose{grid-template-columns:200px auto;justify-content:start}
+.cxrow.cxsobra{grid-template-columns:130px 200px auto}
 .cxrow select{font:inherit;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 #cxLists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 24px;align-items:start;margin-bottom:20px}
 #cxLists .ctable{min-width:0}#cxLists .ctable tfoot td{font-weight:700}
-@media (max-width:720px){.cxrow,.cxrow.cxclose{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:720px){.cxrow,.cxrow.cxclose,.cxrow.cxsobra{grid-template-columns:minmax(0,1fr)}}

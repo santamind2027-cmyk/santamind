@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { type Card, cardChanges, CardError, type CardField, cardFor, cardForm, type CardForm, cardsText, type CardTab, cellFor, type Grid, isRebooked, isRefund, type Mark, markObs, monthsFrom, nextNumber, parseCards, parseTable, tablesText, workbookGrids } from "./gestao.ts";
-import { type Caixa, CaixaError, caixaText, type Change, closeRequests, itemRequests, openRequests, parseCaixa, tabMonth, tabName } from "./caixa.ts";
+import { type Caixa, CaixaError, caixaText, type Change, closeRequests, itemRequests, openRequests, parseCaixa, sobraOf, sobraRequests, tabMonth, tabName } from "./caixa.ts";
 import { estada, estadaText } from "./estada.ts";
 import { answerRooming, datedRooms, type LooseRow, parseRooming, queryRooming } from "./rooming.ts";
 
@@ -635,7 +635,7 @@ function caixaView({ file, tabs, i, caixa: c, before, block }: CaixaOpen) {
   const fundo = c.entrada.items.find((x) => x.fundo)?.valor ?? null;
   return {
     arquivo: fileRef(file), abas: tabs.map((t) => t.title), aba: tabs[i].title, atual: i === 0, editar: { ok: !block && i < EDITABLE, motivo: block },
-    entradas: c.entrada.items, saidas: c.saida.items, totais: { entradas: c.entradas, saidas: c.saidas, previsto: c.previsto, real: c.real, saldo: c.saldo }, difere: c.difere,
+    entradas: c.entrada.items, saidas: c.saida.items, totais: { entradas: c.entradas, saidas: c.saidas, previsto: c.previsto, real: c.real, saldo: c.saldo }, sobra: sobraOf(c), difere: c.difere,
     // O fundo deveria ser o valor contado no caixa anterior.
     fundoDiferente: before?.real != null && fundo !== null && Math.abs(before.real - fundo) > 0.011 ? { fundo, contado: before.real, aba: tabs[i + 1].title } : null,
   };
@@ -660,6 +660,11 @@ export async function saveCaixaItem(admin: SupabaseClient, aba: string, change: 
 export async function closeCaixa(admin: SupabaseClient, aba: string, real: unknown) {
   const o = await openCaixa(admin, aba);
   await caixaWrite(o, () => ({ requests: closeRequests(o.caixa, o.tabs[o.i].sheetId, real) }));
+  return caixaLookup(admin, aba);
+}
+export async function saveSobra(admin: SupabaseClient, aba: string, x: { tipo: "sobra" | "falta"; valor: unknown; antes: number | null }) {
+  const o = await openCaixa(admin, aba);
+  await caixaWrite(o, () => ({ requests: sobraRequests(o.caixa, o.tabs[o.i].sheetId, x) }));
   return caixaLookup(admin, aba);
 }
 export async function newCaixa(admin: SupabaseClient, from: string, to: string) {

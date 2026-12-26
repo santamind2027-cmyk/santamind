@@ -116,7 +116,8 @@ A tela **Fechamento de caixa** (`src/caixa.js`, `supabase/functions/_shared/caix
 
 - Cada aba é um caixa, a mais nova primeiro: entradas (a primeira é o fundo), saídas, valor previsto, valor real (contado) e saldo.
 - **Lançar** grava na primeira linha livre depois da última preenchida. Sem linha livre, abre uma dentro da soma.
-- **Fechar** grava o valor contado. **Abrir novo caixa** copia a última aba sem os lançamentos, e o valor contado vira o fundo.
+- **Sobra ou falta** é um lançamento só por caixa: sobra entra nas entradas, falta nas saídas.
+- **Fechar** grava o valor contado. **Abrir novo caixa** cria a aba com o nome do período digitado, copiando a última sem os lançamentos. O fundo é o valor contado no caixa anterior ou, se ele ainda não foi digitado, o previsto.
 - Só os dois caixas mais novos mudam pelo hub; os antigos são consulta.
 - Na conversa, o agente lê a planilha quando a pergunta fala de caixa ou fechamento, e só lê.
 
