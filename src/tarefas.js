@@ -43,15 +43,23 @@ function when(ts) {
   const d = new Date(ts), day = dayOf(d), diff = Math.round((Date.parse(dayOf(new Date())) - Date.parse(day)) / 86400000);
   return `${diff === 0 ? 'hoje' : diff === 1 ? 'ontem' : br(day)} às ${hourOf(d)}`;
 }
-// Próxima vez que roda, nos dias da semana escolhidos (a varredura de e-mail roda todos os dias).
-function next(times, weekdays = ALL) {
-  const now = hourOf(new Date()), list = [...times].sort(), dow = new Date(`${dayOf(new Date())}T00:00:00Z`).getUTCDay();
+// Próxima vez que roda: nos dias da semana escolhidos ou em uma data avulsa ("AAAA-MM-DDTHH:MM"), o que vier primeiro.
+export function next(times, weekdays = ALL, dates = []) {
+  const now = hourOf(new Date()), today = dayOf(new Date()), list = [...times].sort(), dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const found = dates.filter((x) => x > `${today}T${now}`).map((x) => ({ d: Math.round((Date.parse(x.slice(0, 10)) - Date.parse(today)) / 86400000), t: x.slice(11), day: br(x.slice(0, 10)) }));
   for (let d = 0; d <= 7; d++) {
     const t = d ? list[0] : list.find((x) => x > now), day = (dow + d) % 7;
-    if (t && weekdays.includes(day)) return { key: `${d}${t}`, text: `${d === 0 ? 'hoje' : d === 1 ? 'amanhã' : d === 7 ? `${DOW[day]} que vem` : DOW[day]} às ${t}` };
+    if (t && weekdays.includes(day)) { found.push({ d, t, day: d === 7 ? `${DOW[day]} que vem` : DOW[day] }); break; }
   }
-  return null;
+  const [first] = found.map((x) => ({ ...x, key: `${String(x.d).padStart(3, '0')}${x.t}` })).sort((a, b) => (a.key < b.key ? -1 : 1));
+  return first ? { key: first.key, text: `${first.d === 0 ? 'hoje' : first.d === 1 ? 'amanhã' : first.day} às ${first.t}` } : null;
 }
+// "todos os dias às 08:00", "segunda e sexta às 08:00, 14:00"
+export function weekText(times, weekdays) {
+  const days = WEEK.filter((w) => weekdays.includes(w)).map((w) => DOW[w]);
+  return `${days.length === 7 ? 'todos os dias' : days.join(', ').replace(/, ([^,]*)$/, ' e $1')} às ${times.join(', ')}`;
+}
+export const weekBoxes = (weekdays) => WEEK.map((w) => `<label><input type="checkbox" data-w="${w}" aria-label="${cap(DOW[w])}"${weekdays.includes(w) ? ' checked' : ''}><i>${cap(DOW[w].slice(0, 3))}</i></label>`).join('');
 const usable = (k) => opts.can(TASKS[k].agent) && (!TASKS[k].adminOnly || opts.isAdmin());
 const kinds = () => Object.keys(TASKS).filter(usable);
 const running = (k, r) => r.running_at && Date.now() - new Date(r.running_at) < (k === 'email' ? MAIL_RUN_MS : RUN_MS);
@@ -83,9 +91,9 @@ const OLD_MS = 2 * 86400000; // resultado já visto sai da fila depois disso
 // Tarefas agendadas para a fila do painel: o que está rodando, os resultados e a próxima vez de cada uma.
 export function taskItems() {
   return kinds().filter((k) => rows[k]).flatMap((k) => {
-    const t = TASKS[k], r = rows[k], fresh = isNew(k, r), run = running(k, r), last = r.last_result, nx = r.enabled && r.times.length ? next(r.times, r.weekdays) : null;
+    const t = TASKS[k], r = rows[k], fresh = isNew(k, r), run = running(k, r), last = r.last_result, nx = r.enabled ? next(r.times, r.weekdays, r.dates) : null;
     const title = t.day == null ? t.title : `${t.title} de ${target(r)}`;
-    const hours = [k === 'email' ? 'Mudar horários' : 'Mudar dias e horários', () => (k === 'email' ? opts.open('email') : openTasks(t.agent))];
+    const hours = ['Mudar dias e horários', () => (k === 'email' ? opts.open('email') : openTasks(t.agent))];
     const again = k !== 'email' && !run && ['Rodar agora', () => runFromQueue(k)];
     const base = { agent: t.agent };
     const list = [];
@@ -145,7 +153,7 @@ function drawDialog(only) {
     const r = rows[k], t = TASKS[k], set = r?.times.length;
     draft[k] = { enabled: !!r?.enabled, times: set ? [...r.times] : [t.time], day: set ? r.day_offset : t.day, dow: set ? r.target_dow ?? null : null, weekdays: [...(r?.weekdays ?? ALL)] };
   });
-  const mail = rows.email;
+  const mail = rows.email, mailNext = mail?.enabled && next(mail.times, mail.weekdays, mail.dates);
   $('tkList').innerHTML = own.map((k) => {
     const t = TASKS[k], d = draft[k];
     return `<fieldset class="tkitem" data-k="${k}"><legend>${esc(opts.name(t.agent))}</legend>
@@ -153,12 +161,12 @@ function drawDialog(only) {
       <p class="help">${t.help}</p>
       <div class="tkset"><label>${t.dayLabel}<select data-f="day">${[['0', 'Hoje'], ['1', 'Amanhã']].map((o) => option(d, ...o)).join('')}<optgroup label="Dia da semana (o próximo)">${WEEK.map((w) => option(d, `d${w}`, cap(DOW[w]))).join('')}</optgroup></select></label>
         <label>Novo horário<input type="time" step="300" value="${t.time}" data-f="time"></label><button type="button" class="btn" data-add>Adicionar</button></div>
-      <div class="tkweek" role="group" aria-label="Dias em que a tarefa roda"><span>Rodar em</span>${WEEK.map((w) => `<label><input type="checkbox" data-w="${w}" aria-label="${cap(DOW[w])}"${d.weekdays.includes(w) ? ' checked' : ''}><i>${cap(DOW[w].slice(0, 3))}</i></label>`).join('')}</div>
+      <div class="tkweek" role="group" aria-label="Dias em que a tarefa roda"><span>Rodar em</span>${weekBoxes(d.weekdays)}</div>
       <ul class="matimes" aria-label="Horários de ${t.title}">${chips(k)}</ul>
       <div class="brow"><button type="button" class="btn mini" data-run>Rodar agora</button><span class="help" data-note aria-live="polite"></span></div>
     </fieldset>`;
   }).join('') + (list.includes('email') ? `<fieldset class="tkitem"><legend>${esc(opts.name('email'))}</legend>
-      <p class="help">Ler e-mails novos: ${mail?.enabled ? `todos os dias às ${mail.times.map(esc).join(', ')}` : 'desligado'}. Esta tarefa usa IA. Os horários ficam na tela E-mail, no botão Horários.</p>
+      <p class="help">Ler e-mails novos: ${mailNext ? `próxima vez ${esc(mailNext.text)}` : 'nada agendado'}. Esta tarefa usa IA. Os dias e horários ficam na tela E-mail, no botão Agendar.</p>
       <a class="btn mini" href="#email">Abrir E-mail</a></fieldset>` : '');
   $('tkSave').hidden = !own.length;
   $('tkMsg').textContent = list.length ? '' : 'Nenhum agente liberado para você tem tarefa agendada.';
