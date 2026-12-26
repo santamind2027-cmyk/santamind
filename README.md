@@ -89,7 +89,8 @@ por isso ela é publicada com `verify_jwt` desligado e confere o login ou essa s
 O botão **Conversar por voz** (`src/voz.js`) aparece em todas as telas. A pessoa aperta uma vez e fica conversando: o hub ouve, responde falando e volta a ouvir sozinho, até encerrar.
 Só tira dúvidas (dados do rooming list, das planilhas e do Drive, e como usar o hub); não executa nada. Pausa sozinho depois de 90 segundos sem fala ou ao trocar de aba.
 
-- Ouvir e falar usam a Web Speech API do navegador, sem custo. Funciona no Chrome e no Edge; o áudio é transcrito pelo serviço de voz do próprio navegador.
+- Falar: a função `voz` usa o Google Cloud Text-to-Speech (vozes Chirp 3 HD), com a chave e a voz escolhidas em **Configurações > Inteligência artificial > Voz da conversa**. O Google dá 1 milhão de letras grátis por mês; o hub conta em `voz_uso` e para em 950 mil. Sem chave, com erro ou no limite, fala com a voz do navegador.
+- Ouvir usa a Web Speech API do navegador, sem custo. Funciona no Chrome e no Edge; o áudio é transcrito pelo serviço de voz do próprio navegador.
 - A resposta vem da função `chat`, pela central, com `voice: true`: respostas curtas, sem formatação, com a lista de telas liberadas para a pessoa e só os últimos 30 minutos de conversa. Ao criar uma tela nova, inclua em `SCREENS`.
 
 ## Disponibilidade no motor de reservas

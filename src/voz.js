@@ -1,5 +1,6 @@
 // Conversa por voz: a pessoa aperta uma vez e fica conversando. O hub ouve, responde falando e volta a ouvir sozinho.
-// Só tira dúvidas. A voz (ouvir e falar) é do próprio navegador, sem custo; a IA só é usada para responder.
+// Só tira dúvidas. Ouvir é do próprio navegador, sem custo. Falar usa a voz natural do Google, se ligada em
+// Configurações, ou a voz do navegador.
 const $ = (id) => document.getElementById(id);
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const synth = window.speechSynthesis;
@@ -26,7 +27,7 @@ function next() {
   turn += 1;
   timers.forEach(clearTimeout); timers = [];
   queue = []; speaking = false; streamed = true;
-  synth?.cancel();
+  synth?.cancel(); player.onended = player.onerror = null; player.pause();
   if (rec) { const r = rec; rec = null; r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch { /* já parou */ } }
   return turn;
 }
@@ -134,26 +135,65 @@ function voice() {
   const br = (synth?.getVoices() ?? []).filter((v) => /^pt[-_]BR/i.test(v.lang));
   return br.find((v) => /natural|premium|enhanced/i.test(v.name)) || br.find((v) => /google/i.test(v.name)) || br[0];
 }
-function say(text) { const t = plain(text).trim(); if (t) { queue.push(t); speakNext(); } }
+// Voz natural (função "voz"): cada frase vira um áudio. A próxima já é pedida enquanto a atual toca, para não ter buraco.
+// Se o serviço falhar, a conversa segue com a voz do navegador.
+const player = new Audio();
+// Silêncio curto: tocado no clique que abre a conversa, libera o som no iPhone.
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
+let natural = Promise.resolve(false), playing = '', warned = false;
+function prepare(item) {
+  if (!item || item.audio) return;
+  item.audio = natural.then((on) => (on ? opt.natural('falar', { text: item.text }) : null)).catch((e) => {
+    natural = Promise.resolve(false);
+    if (warned) return null; // duas frases pedidas juntas falham juntas: um aviso basta
+    warned = true;
+    line('err', `A voz natural falhou. ${e.message} Vou seguir com a voz do navegador.`);
+    return null;
+  });
+}
+function say(text) {
+  const t = plain(text).trim();
+  if (!t) return;
+  queue.push({ text: t });
+  if (speaking) prepare(queue[0]); else speakNext();
+}
 function speakNext() {
   if (speaking) return;
-  const text = queue.shift();
-  if (!text) {
+  const item = queue.shift();
+  if (!item) {
     if (streamed) later(listen, ECHO_MS); // terminou: volta a ouvir sem a pessoa apertar nada
     else if (state === 'falando') show('pensando');
     return;
   }
   speaking = true;
-  show('falando');
-  const mine = turn, u = new SpeechSynthesisUtterance(text), v = voice();
+  const mine = turn;
   let ended = false;
   const done = () => { if (ended || mine !== turn) return; ended = true; speaking = false; speakNext(); };
+  prepare(item);
+  item.audio.then((blob) => {
+    if (mine !== turn) return;
+    show('falando');
+    if (blob) play(blob, item.text, done); else speakLocal(item.text, done);
+    prepare(queue[0]);
+  });
+}
+function play(blob, text, done) {
+  URL.revokeObjectURL(playing);
+  playing = URL.createObjectURL(blob);
+  player.onended = done;
+  player.onerror = () => speakLocal(text, done);
+  player.src = playing;
+  player.play().catch((e) => { if (e.name === 'NotAllowedError') speakLocal(text, done); });
+  later(done, 15000 + text.length * 130);
+}
+function speakLocal(text, done) {
+  if (!synth) return later(done, 0);
+  const u = new SpeechSynthesisUtterance(text), v = voice();
   u.lang = 'pt-BR'; if (v) u.voice = v;
   u.rate = 1.08; u.onend = u.onerror = done;
-  if (!synth) return later(done, 0);
   synth.speak(u);
   // Alguns navegadores não avisam que terminaram de falar; sem isto a conversa travaria.
-  later(() => { if (!ended) { synth.cancel(); done(); } }, 6000 + text.length * 130);
+  later(done, 6000 + text.length * 130);
 }
 
 /* ---------- janela ---------- */
@@ -164,6 +204,9 @@ function open() {
   if (!Rec) { show('pausado', 'Este navegador não reconhece voz. Abra o hub no Chrome ou no Edge para conversar falando.'); $('vzSugs').hidden = true; return; }
   // No iPhone, a página só pode falar depois de um toque: esta fala vazia libera a voz.
   if (synth) synth.speak(new SpeechSynthesisUtterance(''));
+  warned = false;
+  player.src = SILENCE; player.play().catch(() => { /* sem som liberado: usa a voz do navegador */ });
+  natural = opt.natural ? opt.natural('ligada').then((r) => r.on).catch(() => false) : Promise.resolve(false);
   listen();
 }
 

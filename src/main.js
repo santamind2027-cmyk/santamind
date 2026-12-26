@@ -236,7 +236,7 @@ function askByVoice(text, onEvent) {
   onEvent({ type: 'delta', text: a?.demo || 'Ainda não sei qual agente atende isso. Pode me dar mais detalhes?' });
   return Promise.resolve();
 }
-initVoice({ ask: askByVoice, name: agentName });
+initVoice({ ask: askByVoice, name: agentName, natural: DEMO ? null : api.vozCall });
 
 /* ---------- conversa direta, nome e função ---------- */
 // Clicar no personagem abre a conversa só com ele, em destaque.

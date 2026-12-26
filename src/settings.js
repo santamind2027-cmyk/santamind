@@ -124,6 +124,15 @@ function readAssign() {
   return out;
 }
 
+/* ---------- voz da conversa ---------- */
+async function loadVoice() {
+  const s = await api.vozCall('ver');
+  $('vstatus').textContent = s.hint ? `Voz natural ligada (${s.hint}). Usado neste mês: ${Number(s.used).toLocaleString('pt-BR')} de ${Number(s.limit).toLocaleString('pt-BR')} letras grátis.` : 'Usando a voz do navegador.';
+  $('vstatus').className = `status ${s.hint ? 'on' : 'off'}`;
+  $('vvoice').innerHTML = s.voices.map((v) => `<option value="${esc(v.id)}"${v.id === s.voice ? ' selected' : ''}>${esc(v.name)} (${esc(v.about)})</option>`).join('');
+  $('vrem').hidden = !s.hint;
+}
+
 /* ---------- status das integrações ---------- */
 async function loadStatus() {
   const s = await api.adminCall('settings.get');
@@ -147,7 +156,7 @@ async function loadStatus() {
 }
 
 export async function openSettings() {
-  try { await Promise.all([loadUsers(), loadStatus(), loadAI()]); }
+  try { await Promise.all([loadUsers(), loadStatus(), loadAI(), loadVoice()]); }
   catch (e) { flash(e.message, false); }
 }
 
@@ -239,6 +248,18 @@ export function initSettings(profile) {
     if (!pick.default) { flash('Cadastre pelo menos uma chave e escolha a IA padrão.', false); return; }
     const r = await run(e.submitter, () => api.adminCall('ai.assign', pick), 'Escolhas salvas. As próximas mensagens já usam essas IAs.');
     if (r) loadAI();
+  });
+
+  $('vform').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const blob = await run(e.submitter, () => api.vozCall('salvar', { key: $('vkey').value.trim(), voice: $('vvoice').value }), 'Voz salva. Ouça a amostra.');
+    if (!blob) return;
+    $('vkey').value = '';
+    new Audio(URL.createObjectURL(blob)).play().catch(() => { /* navegador bloqueou o som: a voz já está salva */ });
+    loadVoice().catch((err) => flash(err.message, false));
+  });
+  $('vrem').addEventListener('click', async (e) => {
+    if (await run(e.currentTarget, () => api.vozCall('remover'), 'Chave removida. O hub volta a usar a voz do navegador.')) loadVoice().catch((err) => flash(err.message, false));
   });
 
   $('iform').addEventListener('submit', async (e) => {

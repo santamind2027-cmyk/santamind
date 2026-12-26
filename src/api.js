@@ -159,6 +159,20 @@ const fnCall = (fn) => async (action, payload = {}) => {
   return body;
 };
 
+// Conversa por voz: devolve o áudio (Blob) quando a função fala, ou os dados quando não.
+export async function vozCall(action, payload = {}) {
+  const { data } = await sb.auth.getSession();
+  const res = await fetch(`${URL}/functions/v1/voz`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}`, apikey: KEY },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  if (res.ok && res.headers.get('content-type')?.includes('audio')) return res.blob();
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erro ${res.status}`);
+  return body;
+}
+
 // Quartos e tarifas à venda no motor de reservas do site (sem IA).
 export const motorCall = (stay) => fnCall('motor')('disponibilidade', stay);
 
