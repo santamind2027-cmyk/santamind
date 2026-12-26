@@ -11,8 +11,6 @@ export const CAIXA = {
   title: 'Fechamento de caixa', menu: 'Lançar, fechar e abrir',
   desc: 'Cada lançamento é gravado na hora na planilha de caixa do Drive. Esta tela não usa IA.',
 };
-// Descrições que se repetem nos caixas; a pessoa pode escrever qualquer outra.
-const COMMON = { entrada: ['Relatório'], saida: ['Cartão', 'Garçons', 'Recreação', 'Músico', 'Adiantamento ', 'Extra ', 'Ajuda de custo '] };
 
 let ready = false, data = null, editing = null, seq = 0, busy = false;
 
@@ -33,8 +31,8 @@ function table(tipo, title, items, total) {
     <td class="pnum">${x.valor === null ? `<span class="pwarn">${esc(x.texto) || 'sem valor'}</span>` : brl(x.valor)}</td>
     ${ok ? `<td class="gacts"><button type="button" class="btn mini" data-act="edit" data-t="${tipo}" data-i="${i}">Editar</button>${x.fundo ? '' : `<button type="button" class="btn mini kdanger" data-act="del" data-t="${tipo}" data-i="${i}">Apagar</button>`}</td>` : ''}</tr>`);
   const span = ok ? 3 : 2;
-  return `<section><h3 class="csub">${title}</h3><div class="ctable-wrap"><table class="ctable"><thead><tr><th>Descrição</th><th class="pnum">Valor</th>${ok ? '<th>Ações</th>' : ''}</tr></thead>
-    <tbody>${rows.join('') || `<tr><td colspan="${span}">Nada lançado.</td></tr>`}</tbody><tfoot><tr><td>Total</td><td class="pnum">${brl(total)}</td>${ok ? '<td></td>' : ''}</tr></tfoot></table></div></section>`;
+  return `<h3 class="csub">${title}</h3><div class="ctable-wrap"><table class="ctable"><thead><tr><th>Descrição</th><th class="pnum">Valor</th>${ok ? '<th>Ações</th>' : ''}</tr></thead>
+    <tbody>${rows.join('') || `<tr><td colspan="${span}">Nada lançado.</td></tr>`}</tbody><tfoot><tr><td>Total</td><td class="pnum">${brl(total)}</td>${ok ? '<td></td>' : ''}</tr></tfoot></table></div>`;
 }
 
 function draw() {
@@ -45,12 +43,12 @@ function draw() {
     + box('Valor contado', t.real === null ? 'Em aberto' : brl(t.real), t.real === null ? 'falta fechar' : '')
     + (t.real === null ? '' : box('Diferença', t.saldo === 0 ? 'Nenhuma' : brl(Math.abs(t.saldo)), t.saldo === 0 ? 'contado igual ao previsto' : t.saldo > 0 ? 'sobrou no caixa' : 'faltou no caixa', t.saldo === 0 ? '' : 'pwarn'));
   const f = d.fundoDiferente, name = d.arquivo.link ? `<a href="${esc(d.arquivo.link)}" target="_blank" rel="noopener">${esc(d.arquivo.nome)}</a>` : esc(d.arquivo.nome);
-  $('cxLists').innerHTML = table('entrada', 'Entradas', d.entradas, t.entradas) + table('saida', 'Saídas', d.saidas, t.saidas);
+  $('cx-entrada').innerHTML = table('entrada', 'Entradas', d.entradas, t.entradas); $('cx-saida').innerHTML = table('saida', 'Saídas', d.saidas, t.saidas);
   $('cxNote').innerHTML = [`Fonte: ${name}.`,
     d.editar.motivo ? `<span class="pwarn">${esc(d.editar.motivo)}</span>` : d.editar.ok ? '' : 'Caixa antigo, só para consulta. Para corrigir, abra a planilha.',
     f ? `<span class="pwarn">O fundo de caixa (${brl(f.fundo)}) é diferente do valor contado no caixa anterior (${brl(f.contado)}).</span>` : '',
     d.difere ? '<span class="pwarn">O valor previsto na planilha não bate com a soma dos lançamentos. Confira as fórmulas dela.</span>' : ''].filter(Boolean).join(' ');
-  $('cxItem').hidden = $('cxSobra').hidden = $('cxClose').hidden = !d.editar.ok;
+  form('entrada').hidden = form('saida').hidden = $('cxSobra').hidden = $('cxClose').hidden = !d.editar.ok;
   $('cxNew').disabled = !d.atual || !d.editar.ok;
   $('cxNew').title = d.atual ? '' : 'Escolha o caixa mais novo para abrir o próximo.';
   $('cxClose').elements.real.value = typed(t.real);
@@ -68,17 +66,18 @@ function diff() {
   $('cxDiff').textContent = `Previsto: ${brl(p)}.${n === null ? ' Digite quanto tem no caixa para ver a diferença.' : ` ${result(gap)}.`}`;
 }
 
+// Cada lado tem o seu formulário, embaixo da lista. Editar usa o do mesmo lado; sem item, os dois ficam vazios.
+const LADO = { entrada: 'entrada', saida: 'saída' };
+const form = (tipo) => document.querySelector(`#cxLists form[data-t=${tipo}]`);
 function edit(tipo, item) {
-  const f = $('cxItem'), e = f.elements;
   editing = item ? { tipo, item } : null;
-  e.tipo.disabled = !!item; e.desc.readOnly = !!item?.fundo;
-  if (tipo) e.tipo.value = tipo;
-  e.desc.value = item?.desc ?? ''; e.valor.value = typed(item?.valor);
-  $('cxItemTitle').textContent = item ? 'Corrigir lançamento' : 'Novo lançamento';
-  f.querySelector('[type=submit]').textContent = item ? 'Salvar' : 'Lançar'; $('cxItemOff').hidden = !item;
-  hints();
+  Object.keys(LADO).forEach((t) => {
+    const f = form(t), e = f.elements, x = t === tipo ? item : null;
+    e.desc.readOnly = !!x?.fundo; e.desc.value = x?.desc ?? ''; e.valor.value = typed(x?.valor);
+    f.querySelector('h4').textContent = `${x ? 'Corrigir' : 'Nova'} ${LADO[t]}`;
+    f.querySelector('[type=submit]').textContent = x ? 'Salvar' : 'Lançar'; f.querySelector('[data-act=off]').hidden = !x;
+  });
 }
-const hints = () => { $('cxDesc').innerHTML = COMMON[$('cxItem').elements.tipo.value].map((x) => `<option value="${esc(x)}">`).join(''); };
 const openForm = (on) => { $('cxOpen').hidden = !on; $('cxPick').hidden = on; };
 
 async function load(aba) {
@@ -105,7 +104,6 @@ async function save(what, payload, done) {
   } catch (e) { if (id === seq) $('cxMsg').textContent = e.message; }
   busy = false;
   $('caixaBox').querySelectorAll('button,select').forEach((b) => { b.disabled = false; });
-  $('cxItem').elements.tipo.disabled = !!editing && !ok;
   const typedReal = $('cxClose').elements.real.value;
   draw();
   if (!ok) { $('cxClose').elements.real.value = typedReal; diff(); }
@@ -114,17 +112,17 @@ async function save(what, payload, done) {
 
 async function submitItem(e) {
   e.preventDefault();
-  const f = $('cxItem').elements, valor = reais(f.valor.value), desc = f.desc.value.trim(), tipo = f.tipo.value, was = editing;
+  const tipo = e.target.dataset.t, f = e.target.elements, valor = reais(f.valor.value), desc = f.desc.value.trim(), was = editing?.tipo === tipo ? editing : null;
   if (valor === null) { $('cxMsg').textContent = 'Escreva o valor em reais, como 1.250,00.'; f.valor.focus(); return; }
   const old = was?.item;
   const ok = await save('lancar', { aba: data.aba, tipo, desc, valor, ...(old ? { linha: old.linha, antes: { desc: old.desc, valor: old.valor } } : {}) },
     () => `${old ? 'Corrigido' : tipo === 'entrada' ? 'Entrada lançada' : 'Saída lançada'}: ${desc}, ${brl(valor)}.`);
-  if (ok) { edit(tipo); f.desc.focus(); } // já pronto para o próximo
+  if (ok) { edit(); f.desc.focus(); } // já pronto para o próximo
 }
 
 async function remove(tipo, x) {
   if (!confirm(`Apagar da planilha o lançamento “${x.desc || 'sem descrição'}”${x.valor === null ? '' : `, de ${brl(x.valor)}`}?`)) return;
-  if (await save('lancar', { aba: data.aba, tipo, linha: x.linha, antes: { desc: x.desc, valor: x.valor }, apagar: true }, () => `Apagado: ${x.desc || 'lançamento sem descrição'}.`)) edit(tipo);
+  if (await save('lancar', { aba: data.aba, tipo, linha: x.linha, antes: { desc: x.desc, valor: x.valor }, apagar: true }, () => `Apagado: ${x.desc || 'lançamento sem descrição'}.`)) edit();
 }
 
 async function submitClose(e) {
@@ -164,7 +162,7 @@ function startNew() {
 async function submitNew(e) {
   e.preventDefault();
   const f = $('cxOpen').elements;
-  if (await save('abrir', { de: f.de.value, ate: f.ate.value }, (d) => `Caixa ${d.aba} aberto na planilha.`)) { openForm(false); edit('saida'); $('cxItem').elements.desc.focus(); }
+  if (await save('abrir', { de: f.de.value, ate: f.ate.value }, (d) => `Caixa ${d.aba} aberto na planilha.`)) { openForm(false); edit(); form('saida').elements.desc.focus(); }
 }
 
 export function openCaixa() {
@@ -172,9 +170,7 @@ export function openCaixa() {
     ready = true;
     $('cxPick').addEventListener('submit', (e) => { e.preventDefault(); load(data?.aba); });
     $('cxAba').addEventListener('change', (e) => load(e.target.value));
-    $('cxItem').addEventListener('submit', submitItem);
-    $('cxItem').elements.tipo.addEventListener('change', hints);
-    $('cxItemOff').addEventListener('click', () => edit());
+    $('cxLists').addEventListener('submit', submitItem);
     $('cxClose').addEventListener('submit', submitClose);
     $('cxClose').elements.real.addEventListener('input', diff);
     $('cxSobra').addEventListener('submit', submitSobra);
@@ -185,9 +181,10 @@ export function openCaixa() {
     $('cxOpenOff').addEventListener('click', () => openForm(false));
     $('cxLists').addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
+      if (b.dataset.act === 'off') { edit(); return; }
       const x = (b.dataset.t === 'entrada' ? data.entradas : data.saidas)[b.dataset.i];
       if (b.dataset.act === 'del') remove(b.dataset.t, x);
-      else { edit(b.dataset.t, x); $('cxItem').scrollIntoView({ block: 'center' }); $('cxItem').elements.valor.focus(); }
+      else { edit(b.dataset.t, x); form(b.dataset.t).scrollIntoView({ block: 'center' }); form(b.dataset.t).elements.valor.focus(); }
     });
   }
   if (!busy) load();

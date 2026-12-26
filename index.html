@@ -208,16 +208,30 @@
       <p id="cxMsg" class="help" aria-live="polite"></p>
       <p id="cxNote" class="help"></p>
       <div id="cxStats" class="cstats"></div>
-      <form id="cxItem" class="sform gcard" hidden>
-        <h3 id="cxItemTitle">Novo lançamento</h3>
-        <div class="cxrow">
-          <label>Tipo<select name="tipo"><option value="saida">Saída</option><option value="entrada">Entrada</option></select></label>
-          <label>Descrição<input name="desc" maxlength="120" list="cxDesc" autocomplete="off" required></label>
-          <label>Valor (R$)<input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
-          <div class="brow"><button class="btn pri" type="submit">Lançar</button><button class="btn" type="button" id="cxItemOff" hidden>Voltar</button></div>
-        </div>
-        <datalist id="cxDesc"></datalist>
-      </form>
+      <div id="cxLists">
+        <section><div id="cx-entrada"></div>
+          <form class="sform gcard cxadd" data-t="entrada" hidden>
+            <h4></h4>
+            <div class="cxrow">
+              <label>Descrição<input name="desc" maxlength="120" list="cxDesc-entrada" autocomplete="off" required></label>
+              <label>Valor (R$)<input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+              <div class="brow"><button class="btn pri" type="submit">Lançar</button><button class="btn" type="button" data-act="off" hidden>Voltar</button></div>
+            </div>
+            <datalist id="cxDesc-entrada"><option value="Relatório"></datalist>
+          </form>
+        </section>
+        <section><div id="cx-saida"></div>
+          <form class="sform gcard cxadd" data-t="saida" hidden>
+            <h4></h4>
+            <div class="cxrow">
+              <label>Descrição<input name="desc" maxlength="120" list="cxDesc-saida" autocomplete="off" required></label>
+              <label>Valor (R$)<input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+              <div class="brow"><button class="btn pri" type="submit">Lançar</button><button class="btn" type="button" data-act="off" hidden>Voltar</button></div>
+            </div>
+            <datalist id="cxDesc-saida"><option value="Cartão"><option value="Garçons"><option value="Recreação"><option value="Músico"><option value="Adiantamento "><option value="Extra "><option value="Ajuda de custo "></datalist>
+          </form>
+        </section>
+      </div>
       <form id="cxSobra" class="sform gcard" hidden>
         <h3>Sobra ou falta</h3>
         <div class="cxrow cxclose cxsobra">
@@ -227,7 +241,6 @@
         </div>
         <p id="cxSobraHint" class="help">Sobra entra nas entradas. Falta entra nas saídas.</p>
       </form>
-      <div id="cxLists"></div>
       <form id="cxClose" class="sform gcard" hidden>
         <h3>Fechar o caixa</h3>
         <div class="cxrow cxclose"><label>Valor contado (R$)<input name="real" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>

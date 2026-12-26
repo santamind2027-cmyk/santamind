@@ -82,13 +82,14 @@ export function itemRequests(c: Caixa, sheetId: number, x: Change): { requests: 
   // "sobra" e "relatorio" às vezes já estão escritos, sem valor: preenche essa linha.
   const waiting = sec.items.find((i) => i.valor === null && !i.texto && fold(i.desc) === fold(desc));
   if (waiting) return write(waiting.linha);
-  const used = new Set(sec.items.map((i) => i.linha)), last = Math.max(sec.from - 1, ...used);
-  let free = last + 1;
-  if (free >= sec.to) { free = sec.from; while (used.has(free)) free++; }
-  if (free < sec.to) return write(free);
-  // Sem linha livre: abre uma antes da última, dentro da soma, para o total continuar certo.
-  const row = sec.to - 1;
-  return write(row, [{ insertDimension: { range: { sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row }, inheritFromBefore: true } }]);
+  const last = Math.max(sec.from - 1, ...sec.items.map((i) => i.linha));
+  if (last + 1 < sec.to) return write(last + 1);
+  // Sem linha livre no fim: abre uma dentro da soma, para o total continuar certo, sobe o último lançamento
+  // para ela e grava o novo embaixo dele.
+  return write(sec.to, [
+    { insertDimension: { range: { sheetId, dimension: "ROWS", startIndex: last - 1, endIndex: last }, inheritFromBefore: true } },
+    { copyPaste: { source: area(sheetId, last + 1, last + 1), destination: area(sheetId, last, last), pasteType: "PASTE_NORMAL" } },
+  ]);
 }
 
 // Sobra e falta: um lançamento só por caixa. Sobra entra nas entradas e falta nas saídas, como na planilha.

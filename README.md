@@ -115,7 +115,7 @@ A **Consulta rápida** do hub também abre para quem tem este agente.
 A tela **Fechamento de caixa** (`src/caixa.js`, `supabase/functions/_shared/caixa.ts`) lê e grava na planilha do Drive chamada `CAIXA` e um ano (ex.: `CAIXA 2024`), onde quer que ela esteja no Drive. A conta Google conectada precisa ser Editora dela.
 
 - Cada aba é um caixa, a mais nova primeiro: entradas (a primeira é o fundo), saídas, valor previsto, valor real (contado) e saldo.
-- **Lançar** grava na primeira linha livre depois da última preenchida. Sem linha livre, abre uma dentro da soma.
+- **Lançar** fica embaixo de cada lista, e a linha nova entra sempre por último do seu lado. Sem linha livre, abre uma dentro da soma.
 - **Sobra ou falta** é um lançamento só por caixa: sobra entra nas entradas, falta nas saídas.
 - **Fechar** grava o valor contado. **Abrir novo caixa** cria a aba com o nome do período digitado, copiando a última sem os lançamentos. O fundo é o valor contado no caixa anterior ou, se ele ainda não foi digitado, o previsto.
 - Só os dois caixas mais novos mudam pelo hub; os antigos são consulta.
