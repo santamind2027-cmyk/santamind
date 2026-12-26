@@ -15,9 +15,9 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // Endereço da tela (#hash) de cada função.
 export const ESTADA = {
-  chegadas: { title: 'Chegadas do dia', menu: 'Quem entra no dia, com pessoas, cama, observações e o que falta pagar.', desc: 'Quem entra no dia escolhido, direto do rooming list do Drive.' },
-  bolos: { title: 'Bolos', menu: 'Bolos da semana por dia e horário, com o hóspede e o apartamento.', desc: 'Bolos anotados no rooming list, por dia e horário. Confira sempre o texto da planilha, que aparece em cada linha.' },
-  ornamentacoes: { title: 'Ornamentações', menu: 'Ornamentações e datas especiais da semana.', desc: 'Ornamentações anotadas nas observações do rooming list, e os hóspedes em lua de mel ou aniversário.' },
+  chegadas: { title: 'Chegadas do dia', menu: 'Entradas e saldo a pagar', desc: 'Quem entra no dia escolhido, direto do rooming list do Drive.' },
+  bolos: { title: 'Bolos', menu: 'Por dia e horário', desc: 'Bolos anotados no rooming list, por dia e horário. Confira sempre o texto da planilha, que aparece em cada linha.' },
+  ornamentacoes: { title: 'Ornamentações', menu: 'Com datas especiais', desc: 'Ornamentações anotadas nas observações do rooming list, e os hóspedes em lua de mel ou aniversário.' },
 };
 
 let ready = false, cur = 'chegadas', seq = 0, data = null;

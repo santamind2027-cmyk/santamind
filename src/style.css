@@ -424,19 +424,31 @@ body.modal{overflow:hidden}
 .psetup ol{display:grid;gap:12px;padding-left:20px;max-width:75ch}
 .pro #goConf{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}
 /* Menu de funções do agente */
-.agmenu{position:fixed;z-index:41;top:8vh;left:50%;transform:translateX(-50%);width:min(560px,94vw);max-height:84vh;overflow:auto;padding:20px;box-shadow:var(--shadow);animation:popin .2s ease}
+.agmenu{position:fixed;z-index:41;top:8vh;left:50%;transform:translateX(-50%);width:min(560px,94vw);max-height:84vh;overflow:auto;padding:20px;box-shadow:var(--shadow);animation:amin .2s ease}
+@keyframes amin{from{opacity:0}}
 .amhead{display:flex;align-items:center;gap:14px;margin-bottom:16px}
 .amhead>div{flex:1}.amhead h3{font-size:22px}.amhead small{color:var(--muted);font-size:14px}
 .amhead .av{border-radius:12px;display:grid;place-items:center;flex:none}
-.amlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.amlist a,.amlist button{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;width:100%;text-align:left;padding:14px 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);text-decoration:none;font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
-.amlist a:hover,.amlist button:hover,.amlist a:focus-visible,.amlist button:focus-visible{border-color:var(--accent);background:var(--raised)}
-.amlist b{font-size:15px}.amlist small{grid-column:1;color:var(--muted);font-size:13px}
-.amlist span{grid-column:2;grid-row:1/span 2;font-size:22px;color:var(--accent)}
-.amq{margin:18px 0 8px;font-size:13px;font-weight:700;color:var(--muted)}
-.amsugs{display:flex;flex-wrap:wrap;gap:8px}
-.amsugs button{padding:8px 12px;border-radius:8px;border:1px dashed var(--line);background:none;color:var(--text);font:inherit;font-size:13.5px;cursor:pointer}
-.amsugs button:hover{border-color:var(--accent)}
+.amlist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.amlist li:first-child:nth-last-child(odd){grid-column:1/-1}
+.amlist a{display:flex;align-items:center;gap:12px;height:100%;min-height:68px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);text-decoration:none;transition:border-color .15s,background .15s}
+.amlist a:hover,.amlist a:focus-visible{border-color:var(--accent);background:var(--raised)}
+.amlist svg{flex:none;width:22px;height:22px;color:var(--accent)}
+.amlist b,.amlist small{display:block}.amlist b{font-size:15px;line-height:1.3}.amlist small{color:var(--muted);font-size:13px;line-height:1.35;margin-top:2px}
+.amnew{display:flex;align-items:center;gap:12px;width:100%;margin-bottom:10px;padding:12px 14px;text-align:left;border-radius:10px;border:1px solid var(--warn);background:var(--warn-bg);color:var(--text)}
+.amnew span{flex:1}.amnew b,.amnew small{display:block}.amnew b{font-size:14.5px}.amnew small{font-size:13px;color:var(--muted)}.amnew i{font-style:normal;font-size:22px;color:var(--warn)}
+.amask{display:block;margin-top:20px;padding:18px 0 0;border-top:1px solid var(--line)}
+.amaskhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.amaskhead label{font-size:14px;font-weight:700}
+.amlink{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 0;border:0;background:none;color:var(--muted);font-size:13.5px;font-weight:600}
+.amlink:hover{color:var(--accent)}
+.amfield{display:flex;gap:8px}
+.amfield input{flex:1;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px}
+.amsugs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.amsugs button{min-width:0;min-height:32px;padding:4px 12px;border:0;border-radius:8px;background:var(--mute-bg);color:var(--text);font-size:13px;text-align:left}
+.amsugs button:hover{color:var(--accent)}
+.amfoot{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+@media(max-width:480px){.amlist{grid-template-columns:1fr;gap:8px}.amlist a{min-height:60px}.amlink{min-height:40px}.amsugs button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){.agmenu{animation:none}}
 .agsettings{display:grid;gap:12px}
 .agset{border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
@@ -480,7 +492,6 @@ body.modal{overflow:hidden}
 .bang{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;border-radius:50%;background:var(--orange);color:var(--on-lime);font:800 14px/1 Inter,sans-serif}
 .pro .ag .bang{position:absolute;top:10px;right:10px;margin:0;width:24px;height:24px;font-size:16px}
 .pro .ag .bang+.mbadge{right:42px}
-.amlist .new b{color:var(--warn)}
 .tkdialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:20px;color:var(--text)}
 .tkdialog::backdrop{background:var(--veil)}
 #tkForm{display:block;padding:0;border:0}#tkSave{margin-top:16px}#tkMsg:empty{display:none}
