@@ -538,6 +538,13 @@
         <h3>Inteligência artificial</h3>
         <p class="help">Cadastre a chave de uma ou mais IAs. Cada chave é testada e a lista de modelos disponíveis é carregada automaticamente. Depois escolha qual IA e qual modelo cada agente usa.</p>
         <div class="provs" id="provs"></div>
+        <form id="vform" class="sform">
+          <h4>Voz da conversa</h4>
+          <p class="status" id="vstatus"></p>
+          <p class="help" style="margin:0">Sem chave, o hub fala com a voz do navegador, que é mais robótica. Com a chave do Google Cloud, fala com uma voz humana. O hub para em 950 mil letras por mês, antes do limite grátis de 1 milhão, e volta à voz do navegador. No Google Cloud: ative o <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">faturamento</a>, ative a <a href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noopener">Cloud Text-to-Speech API</a> e crie a <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">chave de API</a>, restrita a essa API.</p>
+          <div class="frow"><label>Chave do Google Cloud<input id="vkey" type="password" autocomplete="off" placeholder="AIza…"></label><label>Voz<select id="vvoice"></select></label></div>
+          <div class="brow"><button class="btn pri" type="submit">Salvar e ouvir</button><button class="btn" type="button" id="vrem">Remover</button></div>
+        </form>
         <form id="aform" class="sform">
           <h4>Qual IA cada agente usa</h4>
           <p class="help" style="margin:0">A IA padrão atende a central Santa Mind, escolhe o agente certo e responde por todo agente marcado como "usar a padrão".</p>
