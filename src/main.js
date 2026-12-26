@@ -38,6 +38,21 @@ const ICON = {
   reservas: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3"/>',
   gestao: '<path d="M4 7h11M19 7h1M4 17h1M9 17h11"/><circle cx="17" cy="7" r="2"/><circle cx="7" cy="17" r="2"/>',
   estada: '<path d="M4 17a8 8 0 0 1 16 0zM2.5 20h19M12 9V6M10 6h4"/>',
+  // telas e ações dentro da janela do agente
+  instagram: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><path d="M16.6 7.4h.01"/>',
+  contratos: '<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M12 11v6M9 14h6"/>',
+  'gestao-contratos': '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  consulta: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  disponibilidade: '<path d="M3 18v-8M3 15h18M21 18v-3a3 3 0 0 0-3-3H3M6.5 12v-2h4v2"/>',
+  pagamentos: '<path d="M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  cartas: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 14.5h4"/>',
+  remarcacoes: '<path d="M4 9h14l-3.5-3.5M20 15H6l3.5 3.5"/>',
+  estornos: '<path d="M8 5L4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/>',
+  chegadas: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M4 12h11M11 8l4 4-4 4"/>',
+  bolos: '<path d="M4 20h16M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M12 11V7M12 4.2v.1M5 15.5c1.8 1.6 3 1.6 4.7 0 1.6 1.6 3 1.6 4.6 0 1.7 1.6 2.9 1.6 4.7 0"/>',
+  ornamentacoes: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  drive: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  relogio: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
 };
 const lineIcon = (id) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ICON.hub}</svg>`;
@@ -227,39 +242,49 @@ initVoice({ ask: askByVoice, name: agentName });
 // Clicar no personagem abre a conversa só com ele, em destaque.
 /* ---------- menu de funções de cada agente ---------- */
 // Clicar no agente abre as funções dele; conversar é uma das opções.
+// Cada linha: endereço da tela, nome, resumo de poucas palavras e, se for o caso, só para administradores.
 const FUNCS = {
-  email: [['email', 'Abrir a caixa de e-mail', 'Ler, buscar e responder os e-mails da sua conta.']],
-  social: [['instagram', 'Comentários do Instagram', 'Ver e responder os comentários da conta do hotel.']],
-  grupos: [['contratos', 'Criar contrato de grupo', 'Preencher os dados do grupo e gerar o contrato no papel timbrado.'], ['gestao-contratos', 'Gerenciar contratos', 'Buscar, editar, reimprimir, duplicar e cancelar contratos.']],
-  dayuse: [['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
-  reservas: [['disponibilidade', 'Ver disponibilidade', 'Quartos e tarifas à venda no motor de reservas do site.'], ['pagamentos', 'Conferir pagamentos', 'Comparar o rooming list com os lançamentos do TOTVS.', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, direto do rooming list.']],
+  email: [['email', 'Caixa de e-mail', 'Ler e responder']],
+  social: [['instagram', 'Comentários do Instagram', 'Ver e responder']],
+  grupos: [['contratos', 'Criar contrato', 'Novo contrato de grupo'], ['gestao-contratos', 'Gerenciar contratos', 'Buscar, editar e imprimir']],
+  dayuse: [['consulta', 'Consulta rápida', 'Chegadas e saídas do dia']],
+  reservas: [['disponibilidade', 'Disponibilidade', 'Quartos e tarifas à venda'], ['pagamentos', 'Conferir pagamentos', 'Rooming list com o TOTVS', 'admin'], ['consulta', 'Consulta rápida', 'Chegadas e saídas do dia']],
   gestao: Object.entries(GESTAO).map(([hash, g]) => [hash, g.title, g.menu]),
-  estada: Object.entries(ESTADA).map(([hash, e]) => [hash, e.title, e.menu]).concat([['consulta', 'Consulta rápida', 'Chegadas, saídas e hospedados do dia, ou busca por nome, apto, recibo ou grupo.']]),
-  docs: [['consulta', 'Consulta rápida', 'Buscar no rooming list por dia, nome, apto ou grupo.'], ['drive', 'Google Drive', 'Navegar e buscar os arquivos do hotel.']],
+  estada: Object.entries(ESTADA).map(([hash, e]) => [hash, e.title, e.menu]).concat([['consulta', 'Consulta rápida', 'Buscar hóspede ou apto']]),
+  docs: [['consulta', 'Consulta rápida', 'Buscar hóspede ou apto'], ['drive', 'Google Drive', 'Arquivos do hotel']],
 };
+// A janela tem três partes: as telas do agente, uma pergunta para ele e, no rodapé, os horários agendados.
 function openMenu(id) {
   const a = AG.find((x) => x.id === id);
   if (!a) return openDirect(id);
   if (!can(id)) return;
-  const opts = (FUNCS[id] || []).filter((f) => (f[3] !== 'admin' || st.isAdmin) && !DEMO);
-  const item = (attrs, t, d) => `<li><${attrs}><b>${esc(t)}</b><small>${esc(d)}</small><span aria-hidden="true">›</span></${attrs.split(' ')[0]}></li>`;
-  $('agMenu').innerHTML = `<div class="amhead">${avatar(a, 56)}<div><h3 id="amTitle">${esc(a.name)}</h3><small>${esc(a.role)}</small></div><button type="button" class="btn mini" data-m="close" aria-label="Fechar">✕</button></div>
-    <ul class="amlist">${DEMO ? '' : menuItems(id).map((x) => item(`button type="button" class="new" data-m="see" data-kind="${x.kind}"`, `! ${x.title}`, x.text)).join('')}${opts.map(([h, t, d]) => item(`a href="#${h}" data-m="go"`, t, d)).join('')}
-    ${item('button type="button" data-m="chat"', `Conversar com ${a.name}`, 'Peça ajuda em texto livre. Usa IA.')}
-    ${!DEMO && hasTasks(id) ? item('button type="button" data-m="tasks"', 'Agendar tarefas', 'Escolher os horários em que o agente trabalha sozinho.') : ''}
-</ul>
-    ${a.sugs?.length ? `<p class="amq">Perguntas rápidas</p><div class="amsugs">${a.sugs.map((q) => `<button type="button" data-m="ask">${esc(q)}</button>`).join('')}</div>` : ''}`;
+  const opts = (FUNCS[id] || []).filter((f) => (f[3] !== 'admin' || st.isAdmin) && !DEMO), news = DEMO ? [] : menuItems(id);
+  $('agMenu').innerHTML = `<div class="amhead">${avatar(a, 48)}<div><h3 id="amTitle">${esc(a.name)}</h3><small>${esc(a.role)}</small></div><button type="button" class="btn mini" data-m="close" aria-label="Fechar">✕</button></div>
+    ${news.map((x) => `<button type="button" class="amnew" data-m="see" data-kind="${x.kind}"><span><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span><i aria-hidden="true">›</i></button>`).join('')}
+    ${opts.length ? `<ul class="amlist">${opts.map(([h, t, d]) => `<li><a href="#${h}" data-m="go">${lineIcon(h)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span></a></li>`).join('')}</ul>` : ''}
+    <form class="amask" id="amAsk"><div class="amaskhead"><label for="amq">Perguntar ao agente</label><button type="button" class="amlink" data-m="chat">Ver conversa</button></div>
+      <div class="amfield"><input id="amq" autocomplete="off" maxlength="4000" placeholder="Escreva sua pergunta…"><button class="btn pri" type="submit">Enviar</button></div>
+      ${a.sugs?.length ? `<div class="amsugs">${a.sugs.map((q) => `<button type="button" data-m="ask">${esc(q)}</button>`).join('')}</div>` : ''}</form>
+    ${!DEMO && hasTasks(id) ? `<div class="amfoot"><button type="button" class="amlink" data-m="tasks">${lineIcon('relogio')}Agendar tarefas</button></div>` : ''}`;
   $('agMenu').dataset.id = id;
   $('agMenu').hidden = false; $('chatBack').hidden = false; document.body.classList.add('modal');
-  $('agMenu').querySelector('.amlist a, .amlist button')?.focus();
+  $('agMenu').querySelector('.amnew, .amlist a, #amq')?.focus();
+}
+// Abre a conversa e envia. Espera o histórico carregar, senão ele apagaria a pergunta da tela.
+async function askDirect(id, text) {
+  const ready = openDirect(id);
+  $('q').value = text;
+  await ready;
+  if (st.sending || st.sel !== id || $('q').value !== text || !$('chat').classList.contains('direct')) return;
+  $('q').value = ''; send(text);
 }
 function closeMenu() { $('agMenu').hidden = true; if (!$('chat').classList.contains('direct')) { $('chatBack').hidden = true; document.body.classList.remove('modal'); } }
 
 function openDirect(id) {
   $('agMenu').hidden = true;
   $('chat').classList.add('direct'); $('chatBack').hidden = false; document.body.classList.add('modal');
-  select(id);
   setTimeout(() => $('q').focus(), 50);
+  return select(id);
 }
 function closeDirect() {
   $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal');
@@ -455,7 +480,12 @@ $('agMenu').addEventListener('click', (e) => {
   if (m === 'see') { closeMenu(); return seeTask(t.dataset.kind); }
   if (m === 'tasks') { closeMenu(); return openTasks(id); }
   if (m === 'chat') return openDirect(id);
-  if (m === 'ask') { openDirect(id); $('q').value = t.textContent; $('q').focus(); }
+  if (m === 'ask') { $('amq').value = t.textContent; $('amq').focus(); } // só preenche: enviar usa IA, a pessoa decide
+});
+$('agMenu').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('amq').value.trim();
+  if (text) askDirect($('agMenu').dataset.id, text); else $('amq').focus();
 });
 $('chead').addEventListener('click', (e) => {
   if (e.target.closest('#closeDirect')) closeDirect();

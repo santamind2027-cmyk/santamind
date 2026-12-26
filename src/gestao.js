@@ -13,18 +13,18 @@ const brl = (n) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL
 // Endereço da tela (#hash) de cada função.
 export const GESTAO = {
   cartas: {
-    kind: 'cartas', title: 'Cartas de crédito', menu: 'Criar, editar, imprimir e acompanhar as cartas válidas, vencendo, usadas ou vencidas.',
+    kind: 'cartas', title: 'Cartas de crédito', menu: 'Criar, imprimir e acompanhar',
     desc: 'As cartas da planilha do Drive, com a validade calculada pela data de emissão. O que você salva aqui é gravado na própria planilha. Esta tela não usa IA.',
     find: 'Hóspede, CPF, número da carta ou observação',
   },
   remarcacoes: {
-    kind: 'remarcacoes', title: 'Remarcações', menu: 'Acompanhar os pedidos da planilha de Remarcações.',
+    kind: 'remarcacoes', title: 'Remarcações', menu: 'Pedidos e situação',
     desc: 'Os pedidos da planilha Remarcações do Drive, por situação. Esta tela não usa IA e não altera a planilha.',
     find: 'Hóspede, recibo ou qualquer palavra', cols: 'DATA DO PEDIDO, NOME DO HÓSPEDE, RECIBO, CHECK-IN ANTERIOR, CHECK-OUT ANTERIOR, NOVO CHECK-IN, NOVO CHECK-OUT, VALOR PAGO, DIFERENÇA, SITUAÇÃO e OBSERVAÇÃO',
     note: 'Reservas com “remarcação” na observação do rooming list, para ver se alguma ficou fora da planilha.',
   },
   estornos: {
-    kind: 'estornos', title: 'Estornos', menu: 'Acompanhar os pedidos da planilha de Estornos.',
+    kind: 'estornos', title: 'Estornos', menu: 'Pedidos e situação',
     desc: 'Os pedidos da planilha Estornos do Drive, por situação. Esta tela não usa IA e não altera a planilha.',
     find: 'Hóspede, recibo ou qualquer palavra', cols: 'DATA DO PEDIDO, NOME DO HÓSPEDE, RECIBO, VALOR, MOTIVO, FORMA DE DEVOLUÇÃO, PRAZO, DATA DO ESTORNO, SITUAÇÃO e OBSERVAÇÃO',
     note: 'Reservas com À PAGAR negativo (crédito do hóspede) ou “estorno” na observação do rooming list, para ver se alguma ficou fora da planilha. Confira antes de devolver.',
