@@ -18,6 +18,7 @@ import { initTheme, loadTheme } from './tema.js';
 import { hasTasks, initTasks, loadTasks, mailOpened, menuItems, openTasks, pending, seeTask, taskItems } from './tarefas.js';
 import { initQueue, setQueue } from './fila.js';
 import { initVoice } from './voz.js';
+import { closePonte, openPonte } from './ponte.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -403,15 +404,17 @@ function route() {
   const conf = h === 'pagamentos' && canSee(h) && !DEMO && st.isAdmin;
   const gest = h in GESTAO && canSee(h) && !DEMO;
   const est = h in ESTADA && canSee(h) && !DEMO;
-  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || disp || insta || contr || conf || gest || est);
+  const vps = h === 'teste-vps' && st.vps && !DEMO;
+  const inApp = logged && (h === 'escritorio' || settings || drive || mail || cons || disp || insta || contr || conf || gest || est || vps);
   $('home').hidden = !!inApp; $('app').hidden = !inApp;
-  $('officeView').hidden = settings || drive || mail || cons || disp || insta || contr || conf || gest || est; $('gestaoView').hidden = !gest; $('estadaView').hidden = !est; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons; $('dispView').hidden = !disp;
-  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || disp || insta || contr || conf || gest || est); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons; $('goDisp').hidden = DEMO || disp; $('goGestao').hidden = DEMO || gest; $('goEstada').hidden = DEMO || est;
+  $('officeView').hidden = settings || drive || mail || cons || disp || insta || contr || conf || gest || est || vps; $('vpsView').hidden = !vps; $('gestaoView').hidden = !gest; $('estadaView').hidden = !est; $('instaView').hidden = !insta; $('contratoView').hidden = !contr; $('confView').hidden = !conf; $('settingsView').hidden = !settings; $('driveView').hidden = !drive; $('mailView').hidden = !mail; $('consultaView').hidden = !cons; $('dispView').hidden = !disp;
+  $('goSettings').hidden = !st.isAdmin || settings; $('goOffice').hidden = !(settings || drive || mail || cons || disp || insta || contr || conf || gest || est || vps); $('goInsta').hidden = DEMO || insta; $('goContrato').hidden = DEMO || contr; $('goConf').hidden = DEMO || !st.isAdmin || conf; $('goDrive').hidden = DEMO || drive; $('goMail').hidden = DEMO || mail; $('goConsulta').hidden = DEMO || cons; $('goDisp').hidden = DEMO || disp; $('goGestao').hidden = DEMO || gest; $('goEstada').hidden = DEMO || est; $('goVps').hidden = !st.vps || vps;
   if (PRO) {
-    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : disp ? 'goDisp' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : gest ? 'goGestao' : est ? 'goEstada' : 'goOffice';
-    ['goOffice', 'goConsulta', 'goDisp', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goGestao', 'goEstada', 'goDrive', 'goSettings'].forEach((k) => {
+    const on = settings ? 'goSettings' : drive ? 'goDrive' : mail ? 'goMail' : cons ? 'goConsulta' : disp ? 'goDisp' : insta ? 'goInsta' : contr ? 'goContrato' : conf ? 'goConf' : gest ? 'goGestao' : est ? 'goEstada' : vps ? 'goVps' : 'goOffice';
+    ['goOffice', 'goConsulta', 'goDisp', 'goMail', 'goInsta', 'goContrato', 'goConf', 'goGestao', 'goEstada', 'goDrive', 'goVps', 'goSettings'].forEach((k) => {
       const el = $(k);
       el.hidden = k === 'goSettings' || k === 'goConf' ? !st.isAdmin || DEMO : k !== 'goOffice' && DEMO;
+      if (k === 'goVps') el.hidden = !st.vps;
       el.classList.toggle('on', k === on);
       if (k === on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
@@ -431,7 +434,8 @@ function route() {
   if (conf) openConferencia(day, view);
   if (gest) openGestao(h);
   if (est) openEstada(h, day);
-  if (!inApp || settings || drive || mail || cons || disp || insta || contr || conf || gest || est) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
+  if (vps) openPonte(); else closePonte();
+  if (!inApp || settings || drive || mail || cons || disp || insta || contr || conf || gest || est || vps) { $('agMenu').hidden = true; $('chat').classList.remove('direct'); $('chatBack').hidden = true; document.body.classList.remove('modal'); }
   window.scrollTo(0, 0);
 }
 
@@ -445,6 +449,8 @@ async function enterApp(user) {
       const { profile } = await api.adminCall('me');
       setAccess(profile);
       localStorage.setItem('sm-access', JSON.stringify({ id: profile.id, role: profile.role, agents: st.allowed }));
+      // Teste do Claude da VPS: o banco só mostra a fila ao dono dela, então o menu só aparece para ele.
+      st.vps = st.isAdmin && Boolean(await api.vpsUltimo().catch(() => null));
       if (st.isAdmin && !st.settingsReady) { initSettings(profile); st.settingsReady = true; }
     } catch (e) {
       if (/desativado/i.test(e.message)) { await api.signOut(); st.user = null; throw e; }
@@ -459,7 +465,7 @@ async function enterApp(user) {
   }
   AG.forEach((a) => place(a, false));
   const h = location.hash.slice(1), adminOnly = h === 'configuracoes' || h === 'pagamentos';
-  if (!((adminOnly ? st.isAdmin : h in NEEDS) && canSee(h))) location.hash = 'escritorio';
+  if (!((h === 'teste-vps' ? st.vps : adminOnly ? st.isAdmin : h in NEEDS) && canSee(h))) location.hash = 'escritorio';
   route();
   render();
 }
@@ -570,7 +576,7 @@ setInterval(tick, 10000);
     try { saved = JSON.parse(localStorage.getItem('sm-access')); } catch { /* sem registro */ }
     if (saved?.id === user.id) st.allowed = saved.role === 'admin' ? null : saved.agents ?? null; else saved = null;
     setMenu(saved?.role === 'admin');
-    if (saved && !['#configuracoes', '#pagamentos'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
+    if (saved && !['#configuracoes', '#pagamentos', '#teste-vps'].includes(location.hash)) { try { route(); } catch (e) { console.error(e); } }
     await enterApp(user).catch((e) => { console.error(e); if (!st.user) { location.hash = ''; route(); } });
   } else { if (location.hash !== '') location.hash = ''; route(); }
   if (!DEMO) api.onUserChanged(clearScreens);
