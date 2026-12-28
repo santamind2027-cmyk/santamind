@@ -149,3 +149,16 @@ A tela **Teste da VPS** (`src/ponte.js`) grava um pedido em `sm_root_pedidos` e 
 - A tabela e a função `sm_root_vps` são criadas pelo dono no SQL Editor, com o SQL que o script da VPS gera. Não há migração neste repositório.
 - O RLS só mostra a fila ao dono. O menu aparece para o administrador que enxerga ao menos um pedido na fila; sem nenhum registro, a tela some no próximo acesso.
 - É só para teste com dados fictícios. Não ligue o chat nem o e-mail da equipe a esta fila: o Claude da VPS usa um plano pessoal, e a equipe precisa de chave de API.
+
+## Claude da VPS nos agentes (só o dono)
+
+Quando o dono da VPS usa o hub, os agentes, a conversa por voz e a IA do e-mail dele são respondidos pelo Claude instalado na VPS, sem chave de API. **Os outros usuários nunca passam por lá**: é um plano pessoal, e a equipe precisa de chave de API.
+
+1. A função `chat` ou `mail` confere se a pessoa é a dona (`vps_config`) e se a ponte apareceu no último minuto (`_shared/vps.ts`).
+2. O pedido entra em `vps_pedidos`, que só a chave de serviço lê.
+3. `vps/ponte.py`, na VPS, busca o pedido pela função `vps_ponte`, chama `claude -p` sem ferramentas e grava a resposta.
+4. A função do servidor devolve a resposta e apaga o pedido. O que sobrar é apagado depois de 10 minutos.
+
+Com a ponte desligada, o dono volta a usar a chave de API, se houver. A ponte também atende o painel **Teste da VPS**.
+
+Publicação: aplicar a migração `20261228000000_vps_ponte.sql`, gravar a linha de `vps_config` (dono e hash do segredo da VPS), publicar as funções `chat` e `mail` e instalar `vps/ponte.py` e `vps/santamind-ponte.service`. Para ligar e desligar: `systemctl start santamind-ponte` e `systemctl stop santamind-ponte`.
