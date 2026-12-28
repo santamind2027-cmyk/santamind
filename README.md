@@ -141,3 +141,11 @@ No agente **Reservas**, o botão **Conferir pagamentos** compara, por período (
 A ligação entre os dois é o RECIBO da planilha, que é o Nº Reserva do TOTVS sem o final "-00001".
 Os dados do TOTVS vêm dos relatórios "Controle de Garantias de Reservas Previstas" (valor pago) e "Receita de Hospedagem no Período (Analítico)" (valor da reserva), enviados pelo userscript `public/santa-mind-garantias.user.js` (Tampermonkey), que roda no navegador com o PMS aberto e logado.
 Ele grava pela função do banco `pms_save_guarantees`, com uma chave gerada na própria tela. O banco guarda só o hash dessa chave.
+
+## Teste do Claude da VPS (piloto de uma pessoa)
+
+A tela **Teste da VPS** (`src/ponte.js`) grava um pedido em `sm_root_pedidos` e espera a resposta. Um script na VPS do dono consulta essa fila, chama o Claude de lá e grava o rascunho.
+
+- A tabela e a função `sm_root_vps` são criadas pelo dono no SQL Editor, com o SQL que o script da VPS gera. Não há migração neste repositório.
+- O RLS só mostra a fila ao dono. O menu aparece para o administrador que enxerga ao menos um pedido na fila; sem nenhum registro, a tela some no próximo acesso.
+- É só para teste com dados fictícios. Não ligue o chat nem o e-mail da equipe a esta fila: o Claude da VPS usa um plano pessoal, e a equipe precisa de chave de API.

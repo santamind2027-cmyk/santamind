@@ -338,3 +338,21 @@ export async function seeTask(kind, run) {
   if (error) throw new Error(error.message);
 }
 export const runTask = (kind, day, dow) => fnCall('tasks')('run', { kind, day, dow });
+
+/* ---------- teste do Claude da VPS (só o dono da fila) ---------- */
+const pedidos = () => sb.from('sm_root_pedidos');
+export async function vpsUltimo() {
+  const { data, error } = await pedidos().select('id,mensagem,estado,resposta').order('criado', { ascending: false }).limit(1);
+  if (error) throw error;
+  return data[0] ?? null;
+}
+export async function vpsCriar(mensagem) {
+  const { data, error } = await pedidos().insert({ mensagem }).select('id').single();
+  if (error) throw error;
+  return data;
+}
+export async function vpsPedido(id) {
+  const { data, error } = await pedidos().select('estado,resposta').eq('id', id).single();
+  if (error) throw error;
+  return data;
+}
