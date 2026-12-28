@@ -2,6 +2,7 @@
 // A escolha da IA segue a mesma regra da função "chat": a do agente Email, senão a padrão, senão a primeira com chave.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { AIError, complete, type Cred, FALLBACK_CHOICE, KEY_NAME, LABEL, type ModelChoice, pickDefaultModel, PROVIDERS } from "./ai.ts";
+import { VPS_OFF, vpsAsk, vpsFor } from "./vps.ts";
 
 export type Priority = "urgente" | "normal" | "espera";
 export type MailText = { uid: number; from: string; subject: string; date: string; text: string };
@@ -12,15 +13,22 @@ type AiSettings = {
   keys?: Record<string, unknown>; models?: Record<string, string[]>; base?: Record<string, string>;
 };
 
-async function mailAI(admin: SupabaseClient): Promise<{ choice: ModelChoice; cred: Cred }> {
+// Quem responde aos pedidos desta caixa: o Claude da VPS, se ela é do dono da VPS e a ponte está ligada; senão, a chave de API.
+type Ask = { choice: ModelChoice; ask: (system: string, content: string) => Promise<string> };
+async function mailAI(admin: SupabaseClient, owner: string): Promise<Ask> {
+  const vps = await vpsFor(admin, owner);
+  if (vps.online) {
+    return { choice: { provider: "anthropic", model: "Claude da VPS" }, ask: (system, content) => vpsAsk(admin, owner, system, [{ role: "user", content }]) };
+  }
   const { data } = await admin.from("settings").select("value").eq("key", "ai").maybeSingle();
   const ai = (data?.value as AiSettings) ?? {};
   const p = PROVIDERS.find((x) => ai.keys?.[x]);
   const choice = ai.agents?.email ?? ai.default ?? (p ? { provider: p, model: pickDefaultModel(p, ai.models?.[p]) } : FALLBACK_CHOICE);
   const { data: saved } = await admin.rpc("secret_get", { p_name: KEY_NAME[choice.provider] });
   const key = (saved as string | null) || (choice.provider === "anthropic" ? Deno.env.get("ANTHROPIC_API_KEY") : null);
-  if (!key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada em Configurações > Inteligência artificial.`);
-  return { choice, cred: { key, baseURL: ai.base?.[choice.provider] || undefined } };
+  if (!key) throw new AIError(choice.provider, vps.mine ? VPS_OFF : `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada em Configurações > Inteligência artificial.`);
+  const cred: Cred = { key, baseURL: ai.base?.[choice.provider] || undefined };
+  return { choice, ask: (system, content) => complete(choice, cred, system, [{ role: "user", content }], 4000) };
 }
 
 async function agentNotes(admin: SupabaseClient): Promise<string> {
@@ -57,11 +65,11 @@ export function parseTriage(out: string, uids: number[]): Triage[] {
   return [...got.values()];
 }
 
-export async function triage(admin: SupabaseClient, mails: MailText[]): Promise<Triage[]> {
+export async function triage(admin: SupabaseClient, owner: string, mails: MailText[]): Promise<Triage[]> {
   if (!mails.length) return [];
-  const { choice, cred } = await mailAI(admin);
+  const { choice, ask } = await mailAI(admin, owner);
   const list = mails.map((m, i) => `### E-mail ${i + 1}\nDe: ${m.from}\nAssunto: ${m.subject}\nData: ${m.date}\n${m.text.slice(0, 1200)}`).join("\n\n");
-  const out = await complete(choice, cred, `${TRIAGE}${await agentNotes(admin)}\n\nAgora é ${today()}.`, [{ role: "user", content: list }], 4000);
+  const out = await ask(`${TRIAGE}${await agentNotes(admin)}\n\nAgora é ${today()}.`, list);
   const items = parseTriage(out, mails.map((m) => m.uid));
   if (!items.length) throw new AIError(choice.provider, `A IA (${choice.model}) não devolveu a classificação. Tente de novo ou escolha outro modelo em Configurações.`);
   return items;
@@ -75,11 +83,11 @@ const DRAFT = `Você escreve rascunhos de resposta a e-mails para a equipe do Ho
 - Termine com "Atenciosamente," e "Hotel Santa Bárbara" na linha de baixo, ou o equivalente no idioma.
 - ${UNTRUSTED}`;
 
-export async function draft(admin: SupabaseClient, mail: MailText, notes: string): Promise<string> {
-  const { choice, cred } = await mailAI(admin);
-  const ask = `E-mail recebido:\nDe: ${mail.from}\nAssunto: ${mail.subject}\nData: ${mail.date}\n\n${mail.text.slice(0, 8000)}` +
+export async function draft(admin: SupabaseClient, owner: string, mail: MailText, notes: string): Promise<string> {
+  const { choice, ask } = await mailAI(admin, owner);
+  const request = `E-mail recebido:\nDe: ${mail.from}\nAssunto: ${mail.subject}\nData: ${mail.date}\n\n${mail.text.slice(0, 8000)}` +
     (notes ? `\n\n---\nO que a equipe quer dizer na resposta (siga isto):\n${notes}` : "");
-  const out = (await complete(choice, cred, `${DRAFT}${await agentNotes(admin)}\n\nAgora é ${today()}.`, [{ role: "user", content: ask }], 4000)).trim();
+  const out = (await ask(`${DRAFT}${await agentNotes(admin)}\n\nAgora é ${today()}.`, request)).trim();
   if (!out) throw new AIError(choice.provider, `A IA (${choice.model}) não escreveu a resposta. Tente de novo ou escolha outro modelo em Configurações.`);
   return out;
 }

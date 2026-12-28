@@ -142,7 +142,7 @@ async function organize(owner: string, cfg: Cfg, pass: string, uids: number[]) {
 }
 
 async function classify(owner: string, account: string, validity: string, mails: MailText[]) {
-  const fresh = await triage(admin, mails);
+  const fresh = await triage(admin, owner, mails);
   if (fresh.length) {
     const { error } = await admin.from("mail_triage").upsert(fresh.map((t) => ({ user_id: owner, account, uidvalidity: validity, ...t })));
     if (error) console.error("triage", error);
@@ -187,7 +187,7 @@ async function scan(owner: string, cfg: Cfg, pass: string, drafts: boolean): Pro
   await Promise.all([1, 2, 3].map(async () => {
     for (let m = queue.shift(); m && !result.erro; m = queue.shift()) {
       try {
-        const text = await draft(admin, m, "");
+        const text = await draft(admin, owner, m, "");
         const { error } = await admin.from("mail_triage").update({ draft: text })
           .eq("user_id", owner).eq("account", cfg.user).eq("uidvalidity", validity).eq("uid", m.uid);
         if (error) throw error;
@@ -411,7 +411,7 @@ Deno.serve(async (req) => {
           return await texts(c, [n], 300000);
         });
         if (!mail) throw new UserError("Mensagem não encontrada. Ela pode ter sido apagada ou movida.");
-        return json({ text: await draft(admin, mail, str(body.notes, 4000)) });
+        return json({ text: await draft(admin, uid, mail, str(body.notes, 4000)) });
       }
       case "disconnect": {
         await admin.rpc("secret_delete", { p_name: pwKey(uid) });

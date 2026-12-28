@@ -1,0 +1,16 @@
+[Unit]
+Description=Ponte do Santa Mind com o Claude desta VPS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /root/santamind_ponte.py
+Restart=always
+RestartSec=15
+# 2 = segredo recusado pelo Supabase: insistir não resolve
+RestartPreventExitStatus=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

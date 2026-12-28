@@ -5,6 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Access, AGENT_IDS, canUse, NOT_ALLOWED } from "../_shared/access.ts";
 import { AIError, type Cred, FALLBACK_CHOICE, isClaude, KEY_NAME, LABEL, type ModelChoice, type Msg, pickDefaultModel, PROVIDERS, NO_BALANCE, stream } from "../_shared/ai.ts";
 import { asksCaixa, caixaContext, driveContext, DriveError, estadaContext, gestaoContext } from "../_shared/drive.ts";
+import { VPS_OFF, vpsAsk, vpsFor } from "../_shared/vps.ts";
 
 const HISTORY_LIMIT = 12; // mensagens anteriores enviadas à IA (menos histórico = menos custo)
 
@@ -269,8 +270,9 @@ Deno.serve(async (req) => {
 
   const ai = await aiSettings();
   const first = choiceFor(ai, chatId);
-  const firstKey = await keyFor(ai, first);
-  if (!firstKey) return json({ error: `A chave da ${LABEL[first.provider]} ainda não foi cadastrada. Um administrador pode cadastrar em Configurações.` }, 500);
+  const vps = await vpsFor(admin, user.id); // Claude da VPS: só para o dono dela
+  const firstKey = vps.online ? null : await keyFor(ai, first);
+  if (!vps.online && !firstKey) return json({ error: vps.mine ? VPS_OFF : `A chave da ${LABEL[first.provider]} ainda não foi cadastrada. Um administrador pode cadastrar em Configurações.` }, 500);
 
   // Conversa da pessoa com esse agente (cria se não existir).
   const { data: conv, error: convErr } = await admin.from("conversations")
@@ -320,9 +322,9 @@ Deno.serve(async (req) => {
           }
           agentId = to;
         }
-        const choice = choiceFor(ai, agentId);
-        const key = choice.provider === first.provider ? firstKey : await keyFor(ai, choice);
-        if (!key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada.`);
+        const choice: ModelChoice = vps.online ? { provider: "anthropic", model: "Claude da VPS" } : choiceFor(ai, agentId);
+        const key = vps.online ? null : choice.provider === first.provider ? firstKey : await keyFor(ai, choice);
+        if (!vps.online && !key) throw new AIError(choice.provider, `A chave da ${LABEL[choice.provider]} ainda não foi cadastrada.`);
         send({ type: "route", agent: agentId, provider: choice.provider, model: choice.model });
         await setStatus(agentId, "work", text.slice(0, 80));
 
@@ -331,8 +333,10 @@ Deno.serve(async (req) => {
         if (agentId === "estada") system += await (asksCaixa(text) ? caixaPrompt(text) : estadaPrompt(text));
         if (agentId === "gestao") system += await gestaoPrompt(text);
         if (voice) system += voicePrompt(profile, agents);
-        const result = await streamWithRetry(ai, choice, key, system,
-          history, (t) => { answer += t; send({ type: "delta", text: t }); });
+        const onDelta = (t: string) => { answer += t; send({ type: "delta", text: t }); };
+        let result: "ok" | "refusal" = "ok";
+        if (key) result = await streamWithRetry(ai, choice, key, system, history, onDelta);
+        else onDelta(await vpsAsk(admin, user.id, system, history, () => controller.enqueue(encoder.encode(": aguardando\n\n"))));
         if (result === "refusal" && !answer) {
           answer = "Não posso ajudar com esse pedido. Tente reformular ou fale com o responsável da área.";
           send({ type: "delta", text: answer });
